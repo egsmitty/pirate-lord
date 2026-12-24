@@ -100,7 +100,7 @@ class App {
     const code = invite ?? load('room');
     if (!code) return;
     try {
-      await this.net.ask('joinRoom', { code, here: !document.hidden });
+      await this.net.ask('joinRoom', { code, here: !document.hidden, back: !invite });
       this.usedInvite();
       save('room', code);
       const { unsent } = this;

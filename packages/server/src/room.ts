@@ -216,7 +216,6 @@ export class Room {
         if (seat.kind === 'person') {
           if (seat.profileId === profileId)
             throw new Refused('invalid', 'To leave, use the Leave button.');
-          this.viewers.get(seat.profileId)?.send({ type: 'closed', reason: 'removed' });
           this.viewers.delete(seat.profileId);
         }
         seats.splice(change.seat, 1);

@@ -26,6 +26,7 @@ const idOf = (seat: SeatInfo) => (seat.kind === 'bot' ? seat.character : seat.pr
 export function Lobby({ room }: { room: RoomSnapshot }) {
   const { welcome } = useApp();
   const [open, setOpen] = useState<string | null>(null);
+  const [moving, setMoving] = useState(false);
   const host = room.host === room.me;
   const link = inviteLink(room.code, welcome?.shareUrl ?? null);
   const change = (ask: Parameters<typeof app.try<'lobby'>>[1]['change']) =>
@@ -129,7 +130,13 @@ export function Lobby({ room }: { room: RoomSnapshot }) {
           room={room}
           seat={openSeat}
           taken={taken}
-          onMove={(to) => change({ type: 'move', seat: openSeat, to })}
+          moving={moving}
+          onMove={async (to) => {
+            // One step at a time: the next one starts from where this one ends.
+            setMoving(true);
+            await app.try('lobby', { change: { type: 'move', seat: openSeat, to } });
+            setMoving(false);
+          }}
           onRemove={() => {
             change({ type: 'remove', seat: openSeat });
             setOpen(null);
@@ -248,6 +255,7 @@ function SeatSheet({
   room,
   seat,
   taken,
+  moving,
   onMove,
   onRemove,
   onBot,
@@ -256,7 +264,8 @@ function SeatSheet({
   room: RoomSnapshot;
   seat: number;
   taken: CharacterId[];
-  onMove: (to: number) => void;
+  moving: boolean;
+  onMove: (to: number) => Promise<void>;
   onRemove: () => void;
   onBot: (bot: Bot) => void;
   onClose: () => void;
@@ -290,8 +299,12 @@ function SeatSheet({
     >
       {count > 1 && (
         <div className="pair">
-          <Button onClick={() => onMove((seat + count - 1) % count)}>Move back a seat</Button>
-          <Button onClick={() => onMove((seat + 1) % count)}>Move on a seat</Button>
+          <Button disabled={moving} onClick={() => void onMove((seat + count - 1) % count)}>
+            Move back a seat
+          </Button>
+          <Button disabled={moving} onClick={() => void onMove((seat + 1) % count)}>
+            Move on a seat
+          </Button>
         </div>
       )}
       {bot && <BotChoice bot={bot} taken={taken} onChange={setBot} />}

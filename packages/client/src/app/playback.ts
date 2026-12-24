@@ -12,6 +12,13 @@ export function holdFor(room: RoomSnapshot): number {
   return hold;
 }
 
+/** The later snapshot, with the remark of the earlier one if it has none of its own. */
+function keepRemark(earlier: RoomSnapshot, later: RoomSnapshot): RoomSnapshot {
+  const said = earlier.events.filter((event) => event.type === 'says');
+  if (!said.length || later.events.some((event) => event.type === 'says')) return later;
+  return { ...later, events: [...later.events, ...said] };
+}
+
 /** Further behind than this, the phone stops telling the story and shows how things stand. */
 const MOST_BEHIND = 2500;
 
@@ -37,15 +44,20 @@ export class Playback {
     this.timer = null;
     const room = this.queue.shift();
     if (!room) return;
-    this.show(room);
     const hold = holdFor(room);
+    // Replaced before anyone could see it: skip it, but don't lose what a pirate said.
+    if (!hold && this.queue[0]) {
+      this.queue[0] = keepRemark(room, this.queue[0]);
+      return this.next();
+    }
+    this.show(room);
     if (hold) this.timer = setTimeout(this.next, hold);
     else this.next();
   };
 
   /** Skips to the newest snapshot. */
   jump(): void {
-    const last = this.queue.at(-1);
+    const last = this.queue.length ? this.queue.reduce(keepRemark) : null;
     this.clear();
     if (last) this.show(last);
   }

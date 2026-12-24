@@ -34,6 +34,7 @@ const message = z.discriminatedUnion('type', [
     id,
     code: z.string().max(10),
     here: z.boolean().optional(),
+    back: z.boolean().optional(),
   }),
   plain('leaveRoom'),
   z.object({

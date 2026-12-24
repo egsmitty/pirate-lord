@@ -5,7 +5,7 @@ import type { CharacterId, Level } from '@pirate/bots/characters';
  * What the phones and the server say to each other, as JSON over one WebSocket.
  * Raise PROTOCOL when a message changes shape: older pages then reload themselves.
  */
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 
 export const AVATARS = [
   'parrot',
@@ -117,8 +117,11 @@ export interface Requests {
   signOut: { ask: object; answer: null };
   home: { ask: object; answer: Home };
   createRoom: { ask: { vsBots: boolean; passphrase?: string }; answer: null };
-  /** `here` is false for a page that reconnects while its phone is locked. */
-  joinRoom: { ask: { code: string; here?: boolean }; answer: null };
+  /**
+   * `here` is false for a page that reconnects while its phone is locked. `back` asks only for a
+   * seat this person already has: someone taken off the table must not be seated again by that.
+   */
+  joinRoom: { ask: { code: string; here?: boolean; back?: boolean }; answer: null };
   leaveRoom: { ask: object; answer: null };
   lobby: { ask: { change: LobbyChange }; answer: null };
   start: { ask: object; answer: null };

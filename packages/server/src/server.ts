@@ -12,7 +12,7 @@ export interface ServerOptions extends HubOptions {
   /** The built phone app. */
   clientDir?: string;
   /** Behind a hosting company's proxy, the visitor's address is in a header. */
-  behindProxy?: boolean;
+  proxyHeader?: 'fly-client-ip' | 'x-forwarded-for';
 }
 
 const TYPES: Record<string, string> = {
@@ -47,13 +47,11 @@ export async function startServer(options: ServerOptions) {
 
   sockets.on('connection', (socket, request) => {
     // The host's proxy adds the real address last; anything before it may be made up.
-    const forwarded = String(
-      request.headers['fly-client-ip'] ?? request.headers['x-forwarded-for'] ?? '',
-    )
+    const { proxyHeader } = options;
+    const forwarded = String((proxyHeader && request.headers[proxyHeader]) ?? '')
       .split(',')
       .at(-1)!;
-    const address =
-      (options.behindProxy && forwarded.trim()) || request.socket.remoteAddress || 'unknown';
+    const address = forwarded.trim() || request.socket.remoteAddress || 'unknown';
     const page = new Connection(address, (message) => {
       if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(message));
       if (message.type === 'replaced') socket.close(4000, 'replaced');

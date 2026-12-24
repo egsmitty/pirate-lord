@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RoomSnapshot } from '@pirate/server/protocol';
+import { Playback } from '../src/app/playback';
 import { CARD_RATIO, fitTrick, LABEL, layHand, LIFT } from '../src/table/layout';
 import { isFlying, sentNow } from '../src/table/sent';
 
@@ -47,6 +48,34 @@ describe('the trick', () => {
         expect(rows * (cardWidth * CARD_RATIO + LABEL)).toBeLessThanOrEqual(size.height);
         expect(cardWidth).toBeGreaterThanOrEqual(44);
       }
+  });
+});
+
+describe('playback', () => {
+  const snapshot = (seq: number, ...types: string[]) =>
+    ({
+      seq,
+      events: types.map((type) => ({ type, seat: 1, text: 'Bah.' })),
+    }) as unknown as RoomSnapshot;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal('document', { hidden: false });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps the remark at the end of a round when the next snapshot follows at once', () => {
+    const shown: RoomSnapshot[] = [];
+    const playback = new Playback((room) => shown.push(room));
+    playback.add(snapshot(1, 'played', 'trickWon'));
+    playback.add(snapshot(2, 'swept', 'roundOver', 'says'));
+    playback.add(snapshot(3));
+    expect(shown.map((room) => room.seq)).toEqual([1]);
+    vi.advanceTimersByTime(1700);
+    expect(shown.map((room) => room.seq)).toEqual([1, 3]);
+    expect(shown[1]!.events).toMatchObject([{ type: 'says', text: 'Bah.' }]);
   });
 });
 

@@ -187,7 +187,7 @@ export class Hub {
         this.createRoom(page, me, message.vsBots);
         return null;
       case 'joinRoom':
-        this.joinRoom(page, me, message.code, message.here ?? true);
+        this.joinRoom(page, me, message);
         return null;
       case 'leaveRoom': {
         const { room } = page;
@@ -206,9 +206,12 @@ export class Hub {
     switch (message.type) {
       case 'lobby':
         room.change(me.id, message.change);
-        // Someone taken off the table must not wander back in when their phone wakes up.
+        // Whoever was taken off the table is told, also when their phone is locked.
         for (const it of this.pages.values())
-          if (it.room === room && it.profile && room.seatOf(it.profile.id) < 0) it.room = null;
+          if (it.room === room && it.profile && room.seatOf(it.profile.id) < 0) {
+            it.room = null;
+            it.send({ type: 'closed', reason: 'removed' });
+          }
         return null;
       case 'start':
         room.start(me.id);
@@ -341,7 +344,8 @@ export class Hub {
     room.enter(me.id, page);
   }
 
-  private joinRoom(page: Connection, me: Profile, typed: string, here: boolean): void {
+  private joinRoom(page: Connection, me: Profile, ask: Requests['joinRoom']['ask']): void {
+    const { code: typed, here = true, back = false } = ask;
     const wait = this.codeTries.blocked(me.id);
     if (wait) throw new Refused('tooManyTries', `Too many tries. Wait ${wait} seconds.`);
     const room = this.rooms.get(typed.trim().toUpperCase());
@@ -351,11 +355,13 @@ export class Hub {
     }
     if (room.seatOf(me.id) < 0 && !room.inLobby)
       throw new Refused('alreadyStarted', 'That game has already set sail without you.');
+    if (room.seatOf(me.id) < 0 && back)
+      throw new Refused('noSuchRoom', 'You no longer have a seat at that table.');
     this.stepOut(page, me, room);
     page.room = room;
     // A locked phone may reconnect by itself. That doesn't mean anyone is looking at it.
     if (here || room.seatOf(me.id) < 0) room.enter(me.id, page);
-    else room.away(me.id, page);
+    if (!here) room.away(me.id, page);
   }
 }
 

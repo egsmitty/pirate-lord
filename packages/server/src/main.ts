@@ -26,7 +26,8 @@ const store = new Store(databaseFile());
 const server = await startServer({
   store,
   port,
-  behindProxy: online,
+  // Only Fly.io's own proxy vouches for its header; elsewhere a visitor could make it up.
+  ...(online && { proxyHeader: env.FLY_APP_NAME ? 'fly-client-ip' : 'x-forwarded-for' }),
   ...(existsSync(clientDir) && { clientDir }),
   ...(passphrase && { passphrase }),
   ...(shareUrl && { shareUrl }),

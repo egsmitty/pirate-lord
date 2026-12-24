@@ -6,9 +6,9 @@ All seven milestones are built. Checked on 24 December 2026:
 - Browser: 24 of 24 passed in WebKit and Chromium, including a whole game over the LAN address on plain
   http, a killed server, and the leaderboard after a restart.
 - Screens: 33 screens at 7 sizes, no overflow or small targets found; looked at in several passes.
-- Final independent review: no rule or scoring errors; its 12 findings are fixed, with tests for the
-  server ones and the stuck card.
-- `npm run verify`: passed after a clean `npm ci`, 173 tests.
+- Final independent review: no rule or scoring errors; its 12 findings are fixed, and the fixes were reviewed again. Tests cover the
+  server ones, the stuck card and lost remarks.
+- `npm run verify`: passed after a clean `npm ci`, 175 tests.
 - Benchmarks, 1,000 games each, after the last bot change; every target met:
 
 ```

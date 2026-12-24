@@ -339,6 +339,30 @@ describe('phones that come and go', () => {
     expect(ben.room).toBeNull();
   });
 
+  it('someone taken off the table while their phone is locked is told, and stays off', async () => {
+    const ana = await Phone.join(server.port, 'Ana');
+    const ben = await Phone.join(server.port, 'Ben');
+    await ana.ask('createRoom', { vsBots: false });
+    const { code } = ana.room!;
+    await ben.ask('joinRoom', { code });
+    await ben.ask('presence', { here: false });
+    await ana.ask('lobby', { change: { type: 'remove', seat: 1 } });
+    await ben.until((room) => room === null);
+    ben.drop();
+    // The locked phone, and later the unlocked one, ask for the old seat by themselves.
+    for (const here of [false, true]) {
+      const again = await Phone.open(server.port, ben.token);
+      await expect(again.ask('joinRoom', { code, here, back: true })).rejects.toMatchObject({
+        code: 'noSuchRoom',
+      });
+    }
+    expect(ana.room!.seats).toHaveLength(1);
+    // Typing the code is a fresh start, and the host can say no again.
+    const wanted = await Phone.open(server.port, ben.token);
+    await wanted.ask('joinRoom', { code });
+    await ana.until((room) => room!.seats.length === 2);
+  });
+
   it('a phone that reconnects while locked still counts as away', async () => {
     const [ana, ben] = (await table(2)) as [Phone, Phone];
     ben.drop();
