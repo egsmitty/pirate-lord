@@ -3,12 +3,12 @@
 All seven milestones are built. Checked on 24 December 2026:
 
 - Stress: 10,000 games at 2 to 8 seats, 4,038,225 actions checked, all replayed, no failures.
-  (Run before the last First Mate bidding change.)
 - Browser: 24 of 24 passed in WebKit and Chromium, including a whole game over the LAN address on plain
-  http. (Run before small layout changes to the sign-in, home and leaderboard screens.)
-- Screens: 33 screens at 7 sizes, no overflow or small targets found.
-
-- `npm run verify`: passed, 159 tests.
+  http, a killed server, and the leaderboard after a restart.
+- Screens: 33 screens at 7 sizes, no overflow or small targets found; looked at in several passes.
+- Final independent review: no rule or scoring errors; its 12 findings are fixed, with tests for the
+  server ones and the stuck card.
+- `npm run verify`: passed after a clean `npm ci`, 173 tests.
 - Benchmarks, 1,000 games each, after the last bot change; every target met:
 
 ```
@@ -29,6 +29,5 @@ Vance (captain) vs 3 plain captains wins  24.8% ± 2.6%  (fair 25.0%)  exact bid
 
 ## Not done
 
-- The final independent review of code and tests against SPEC.md. The one after the engine was done.
 - Real phones: docs/PHONE-CHECK.md.
 - The Docker image was never built, as there is no Docker here. Its steps were carried out by hand.
