@@ -211,7 +211,7 @@ test('online, a phone types the family passphrase once', async ({ phone, server 
   const name = other.page.locator('.names').getByText('Ana', { exact: true });
   await name.tap();
   const answer = async (phrase: string) => {
-    await other.page.getByLabel('Passphrase').fill(phrase);
+    await other.page.getByRole('textbox', { name: 'Passphrase' }).fill(phrase);
     await other.button('Go on').tap();
   };
   await answer('rum');

@@ -46,8 +46,8 @@ You make the account; everything else is commands in this folder.
 
    Fly warns that one volume isn't a backup. That's true; see "Backups".
 
-4. Choose the family passphrase. It is asked when someone makes a profile or, once per phone, opens a
-   table. Without it the server refuses to start.
+4. Choose the family passphrase. It is asked once on each phone, when someone signs in
+   there. Without it the server refuses to start.
 
    ```
    fly secrets set FAMILY_PASSPHRASE="something only we know"
