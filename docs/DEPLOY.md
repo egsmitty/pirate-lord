@@ -35,7 +35,7 @@ You make the account; everything else is commands in this folder.
    fly apps create smith-pirates
    ```
 
-   Put the same name after `app =` in `fly.toml`, and a [region](https://fly.io/docs/reference/regions/)
+   Add `app = "smith-pirates"` at the top of `fly.toml`, and a [region](https://fly.io/docs/reference/regions/)
    near you after `primary_region =`.
 
 3. Make the disk that holds profiles and the leaderboard, in the same region:

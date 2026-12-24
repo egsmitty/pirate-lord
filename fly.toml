@@ -1,10 +1,12 @@
-# Fly.io settings. "fly launch" fills in the app name; see docs/DEPLOY.md.
-app = "pick-a-name"
+# Fly.io settings; see docs/DEPLOY.md. The app name is chosen when launching. With the command line,
+# put it here: app = "smith-pirates"
 primary_region = "iad"
 
 [mounts]
   source = "pirate_data"
   destination = "/data"
+  # For the disk made at the first launch.
+  initial_size = "1gb"
 
 [http_service]
   internal_port = 8080
