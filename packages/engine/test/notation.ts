@@ -28,7 +28,7 @@ export function reader() {
   };
   const play = (text: string, seat: number): Play => {
     const mode = text.split(':')[1];
-    const as: Declared | undefined = mode && (mode === 'P' ? 'pirate' : 'escape');
+    const as: Declared | undefined = mode ? (mode === 'P' ? 'pirate' : 'escape') : undefined;
     return as ? { seat, card: card(text), as } : { seat, card: card(text) };
   };
   return { card, play };

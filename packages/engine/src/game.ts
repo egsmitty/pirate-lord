@@ -1,6 +1,14 @@
 import { DECK_SIZE, info, sortHand, type Card } from './cards';
 import { below, seedRng, shuffle, type RngState } from './rng';
-import { bidPoints, bonusPoints, handSize, MAX_SEATS, MIN_SEATS, ROUNDS } from './scoring';
+import {
+  bidPoints,
+  bonusPoints,
+  handSize,
+  MAX_SEATS,
+  MIN_SEATS,
+  ROUNDS,
+  scoreRound,
+} from './scoring';
 import {
   addBonus,
   bonusInTrick,
@@ -253,14 +261,13 @@ function scoreTable(state: GameState): RoundResult {
     const won = state.tricks.filter((trick) => trick.winner === seat);
     const bonus = won.map((trick) => bonusInTrick(trick.plays)).reduce(addBonus, NO_BONUS);
     const forBid = bidPoints(bid!, won.length, dealt);
-    const forBonus = bid === won.length ? bonusPoints(bonus) : 0;
-    const points = forBid + forBonus;
+    const points = scoreRound(bid!, won.length, dealt, bonusPoints(bonus));
     return {
       bid: bid!,
       took: won.length,
       bidPoints: forBid,
       bonus,
-      bonusPoints: forBonus,
+      bonusPoints: points - forBid,
       points,
       total: before[seat]! + points,
     };

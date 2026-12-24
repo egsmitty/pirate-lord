@@ -87,6 +87,18 @@ describe('deck and deal', () => {
     );
   });
 
+  it('the whole deck is shuffled again every round', () => {
+    // Under one repeated deck order, round 9's hand at seat 0 would sit inside round 10's.
+    const hands: number[][] = [];
+    playOut(4, 6, (state, action) => {
+      if (action?.type === 'deal') hands.push([...state.hands[0]!]);
+    });
+    for (let round = 5; round < 10; round++) {
+      const shared = hands[round - 1]!.filter((card) => hands[round]!.includes(card));
+      expect(shared.length).toBeLessThan(hands[round - 1]!.length - 1);
+    }
+  });
+
   it('the first dealer is random', () => {
     const dealers = Array.from(
       { length: 200 },
@@ -133,6 +145,45 @@ describe('bidding', () => {
   it('a bid runs from 0 to the number of cards dealt', () => {
     for (const bid of [-1, 2, 0.5, NaN])
       expect(() => run(open(), { type: 'bid', seat: 0, bid })).toThrow(IllegalAction);
+  });
+});
+
+describe('at the hand cap', () => {
+  /** Eight seats in round 10, where only 8 cards are dealt. */
+  function capped(): GameState {
+    let found: GameState | null = null;
+    playOut(8, 12, (state, action) => {
+      if (action?.type === 'deal' && state.round === 10) found = state;
+    });
+    return found!;
+  }
+
+  it('the highest bid is the number of cards dealt, not the round number', () => {
+    expect(run(capped(), { type: 'bid', seat: 0, bid: 8 }).bids[0]).toBe(8);
+    expect(() => run(capped(), { type: 'bid', seat: 0, bid: 9 })).toThrow(IllegalAction);
+    expect(() => run(capped(), { type: 'bid', seat: 0, bid: 10 })).toThrow(IllegalAction);
+  });
+
+  it('a zero bid scores by the cards dealt, not the round number', () => {
+    let state = run(
+      capped(),
+      ...[0, 1, 2, 3, 4, 5, 6, 7].map((seat): Action => ({ type: 'bid', seat, bid: 0 })),
+    );
+    while (state.phase !== 'roundEnd') {
+      const seat = turnOf(state);
+      if (seat === null) state = run(state, { type: 'sweep' });
+      else {
+        const card = legalPlays(state.trick, state.hands[seat]!)[0]!;
+        state = run(
+          state,
+          CARDS[card]!.kind === 'tigress'
+            ? { type: 'play', seat, card, as: 'escape' }
+            : { type: 'play', seat, card },
+        );
+      }
+    }
+    for (const seat of state.results.at(-1)!.seats)
+      expect(seat.bidPoints).toBe(seat.took ? -80 : 80);
   });
 });
 
@@ -292,6 +343,24 @@ describe('scoring', () => {
   });
 });
 
+describe('scoring inside a real game', () => {
+  it('a missed bid of 1 or more loses its bonus', () => {
+    let state = table(['J14, P1', 'M2, M3', 'M4, M5'], [1, 0, 0]);
+    for (let i = 0; i < 2; i++) {
+      for (const seat of [0, 1, 2].map((n) => (state.leader + n) % 3))
+        state = run(state, { type: 'play', seat, card: state.hands[seat]!.at(-1)! });
+      state = run(state, { type: 'sweep' });
+    }
+    // P1 is played first (nobody else has a Parrot), then J14: two tricks for a bid of one.
+    expect(state.results[0]!.seats[0]).toMatchObject({
+      took: 2,
+      bonus: { black14: 1 },
+      bonusPoints: 0,
+      points: -10,
+    });
+  });
+});
+
 describe('playing a trick', () => {
   it('goes clockwise and the winner leads the next one', () => {
     let state = table(['P3, C1', 'P9, C2', 'P5, C3'], [1, 1, 0]);
@@ -356,6 +425,16 @@ describe('the Ghost, at two seats', () => {
   it('plays the top card of its hand and ignores follow-suit', () => {
     const state = run(playFirst(table(['P2, P3', 'P5, P6', 'M9, P1'], [1, 1]), 0), ghostTurn);
     expect(state.trick[1]!.card).toBe(cards('M9')[0]);
+  });
+
+  it('its hand is dealt shuffled, not sorted', () => {
+    let sorted = 0;
+    playOut(2, 8, (state, action) => {
+      if (action?.type !== 'deal' || state.round < 5) return;
+      const hand = state.hands[GHOST]!;
+      if (hand.every((card, i) => i === 0 || card > hand[i - 1]!)) sorted++;
+    });
+    expect(sorted).toBeLessThan(2);
   });
 
   it('its Tigress is always an Escape', () => {

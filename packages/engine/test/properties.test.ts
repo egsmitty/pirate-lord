@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   below,
   DECK_SIZE,
+  handSize,
   replay,
   seedRng,
   tricksTaken,
@@ -28,7 +29,10 @@ describe('in every random game', () => {
         playOut(seats, seed, (state, action) => {
           if (state.round === 0 || state.phase === 'dealing') return;
           const seen = [...state.hands.flat(), ...played(state).map((play) => play.card)];
-          if (action?.type === 'deal') dealt = new Set(seen);
+          if (action?.type === 'deal') {
+            dealt = new Set(seen);
+            for (const hand of state.hands) expect(hand).toHaveLength(handSize(state.round, seats));
+          }
           expect(new Set(seen).size).toBe(seen.length);
           expect(new Set(seen)).toEqual(dealt);
           expect(seen.every((card) => card >= 0 && card < DECK_SIZE)).toBe(true);
@@ -50,7 +54,8 @@ describe('in every random game', () => {
             expect(plays[winnerIndex(plays)]!.seat).toBe(winner);
           }
           const taken = Array.from({ length: everyone }, (_, seat) => tricksTaken(state, seat));
-          expect(taken.reduce((a, b) => a + b)).toBe(dealt);
+          expect(taken.reduce((a, b) => a + b)).toBe(handSize(state.round, seats));
+          expect(dealt).toBe(handSize(state.round, seats));
         });
       }),
       runs,
@@ -99,6 +104,17 @@ describe('privacy of views', () => {
       }),
       { numRuns: 25 },
     );
+  });
+});
+
+describe('what a view reveals', () => {
+  it('shows every bid once the last one is in, and only who has bid before that', () => {
+    playOut(4, 21, (state) => {
+      if (!state.bids.length) return;
+      const view = viewFor(state, 0);
+      expect(view.hasBid).toEqual(state.bids.map((bid) => bid !== null));
+      if (state.phase !== 'bidding') expect(view.bids).toEqual(state.bids);
+    });
   });
 });
 
