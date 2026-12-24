@@ -1,0 +1,53 @@
+{
+  "name": "pirate-lord",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "A pirate trick-taking card game for the family, played on phones.",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "lan": "node scripts/lan.mjs",
+    "start": "node packages/server/dist/main.js",
+    "typecheck": "tsc -p packages/engine && tsc -p packages/bots && tsc -p packages/server && tsc -p packages/client && tsc -p .",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "test": "vitest run",
+    "build": "vite build packages/client --logLevel warn && node scripts/build-server.mjs",
+    "verify": "node scripts/verify.mjs",
+    "test:browser": "playwright test",
+    "screens": "node scripts/screens.mjs",
+    "stress": "tsx bench/stress.ts",
+    "bench": "tsx bench/bench.ts",
+    "learn": "tsx bench/learn.ts",
+    "reset-pin": "tsx packages/server/src/cli/reset-pin.ts",
+    "export": "tsx packages/server/src/cli/export.ts",
+    "import": "tsx packages/server/src/cli/import.ts"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^20.19.43",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/ws": "^8.18.2",
+    "@vitejs/plugin-react": "^6.4.0",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "fast-check": "^4.11.1",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vite": "^8.4.6",
+    "vitest": "^4.1.12"
+  }
+}

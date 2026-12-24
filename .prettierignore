@@ -1,0 +1,9 @@
+dist
+node_modules
+.cache
+data
+test-results
+playwright-report
+SPEC.md
+package-lock.json
+packages/bots/src/tables.json
