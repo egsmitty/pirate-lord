@@ -1,0 +1,32 @@
+# Fly.io settings. "fly launch" fills in the app name; see docs/DEPLOY.md.
+app = "pick-a-name"
+primary_region = "iad"
+
+[mounts]
+  source = "pirate_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Sleep when nobody is connected and wake on the next visit. An open phone is a connection,
+  # so a game in progress keeps the server awake.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = "connections"
+    soft_limit = 200
+    hard_limit = 250
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    timeout = "5s"
+    method = "GET"
+    path = "/healthz"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

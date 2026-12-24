@@ -1,0 +1,34 @@
+# Progress
+
+All seven milestones are built. Checked on 24 December 2026:
+
+- Stress: 10,000 games at 2 to 8 seats, 4,038,225 actions checked, all replayed, no failures.
+  (Run before the last First Mate bidding change.)
+- Browser: 24 of 24 passed in WebKit and Chromium, including a whole game over the LAN address on plain
+  http. (Run before small layout changes to the sign-in, home and leaderboard screens.)
+- Screens: 33 screens at 7 sizes, no overflow or small targets found.
+
+- `npm run verify`: passed, 159 tests.
+- Benchmarks, 1,000 games each, after the last bot change; every target met:
+
+```
+mate vs 3 deckhands                wins  56.5% ± 3.0%  (fair 25.0%)  exact bids 62.0% vs 53.2%  target at least 45%: met
+captain vs 3 mates                 wins  60.1% ± 3.0%  (fair 25.0%)  exact bids 73.0% vs 59.7%  target at least 45%, interval above 35%: met
+captain vs 5 mates                 wins  57.5% ± 3.0%  (fair 16.7%)  exact bids 74.2% vs 65.0%
+captain vs 3 deckhands             wins  82.3% ± 2.3%  (fair 25.0%)  exact bids 74.4% vs 52.6%
+Marlowe (mate) vs 3 plain mates    wins  28.1% ± 2.7%  (fair 25.0%)  exact bids 65.1% vs 60.4%  target 20% to 30%: met
+Ines (mate) vs 3 plain mates       wins  20.4% ± 2.5%  (fair 25.0%)  exact bids 57.2% vs 61.7%  target 20% to 30%: met
+Finch (mate) vs 3 plain mates      wins  26.8% ± 2.7%  (fair 25.0%)  exact bids 61.7% vs 61.0%  target 20% to 30%: met
+Pip (mate) vs 3 plain mates        wins  22.8% ± 2.5%  (fair 25.0%)  exact bids 59.9% vs 61.9%  target 20% to 30%: met
+Marlowe (captain) vs 3 plain captains wins  20.1% ± 2.5%  (fair 25.0%)  exact bids 59.9% vs 59.8%  target 20% to 30%: met
+Ines (captain) vs 3 plain captains wins  27.1% ± 2.7%  (fair 25.0%)  exact bids 59.8% vs 60.4%  target 20% to 30%: met
+Finch (captain) vs 3 plain captains wins  22.3% ± 2.5%  (fair 25.0%)  exact bids 59.5% vs 59.9%  target 20% to 30%: met
+Pip (captain) vs 3 plain captains  wins  24.1% ± 2.6%  (fair 25.0%)  exact bids 60.0% vs 60.2%  target 20% to 30%: met
+Vance (captain) vs 3 plain captains wins  24.8% ± 2.6%  (fair 25.0%)  exact bids 59.2% vs 60.1%  target 20% to 30%: met
+```
+
+## Not done
+
+- The final independent review of code and tests against SPEC.md. The one after the engine was done.
+- Real phones: docs/PHONE-CHECK.md.
+- The Docker image was never built, as there is no Docker here. Its steps were carried out by hand.

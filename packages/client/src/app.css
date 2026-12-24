@@ -189,6 +189,7 @@ h3 {
 .title.small {
   flex-direction: row;
   gap: 10px;
+  justify-content: center;
 }
 .title.small svg {
   width: 52px;
@@ -335,7 +336,7 @@ h3 {
 /* --- Signing in and home ---------------------------------------------------------------- */
 .names {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(98px, 1fr));
   gap: 8px;
 }
 .names button {
@@ -348,6 +349,7 @@ h3 {
   border: 0;
   background: none;
   font-weight: 700;
+  font-size: 15px;
   overflow-wrap: anywhere;
 }
 .names .portrait {
@@ -438,7 +440,7 @@ h3 {
   max-width: 62px;
 }
 .home {
-  justify-content: space-evenly;
+  justify-content: safe space-evenly;
 }
 .menu {
   display: flex;
@@ -1715,24 +1717,38 @@ h3 {
   .screen.lobby,
   .screen.podium {
     flex-flow: row wrap;
-    align-content: center;
-    align-items: center;
+    align-content: safe center;
+    align-items: safe center;
     justify-content: center;
     gap: 12px 28px;
   }
+  .screen.home,
+  .screen.signin {
+    display: grid;
+    grid-template-columns: minmax(0, 250px) minmax(0, 400px);
+  }
+  .home .title h1,
+  .signin .title h1 {
+    font-size: 44px;
+  }
   .home .menu {
-    max-width: 340px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    max-width: none;
     gap: 8px;
+  }
+  .home .menu > :is(.continue, .pair, :nth-last-child(2)) {
+    grid-column: 1 / -1;
+  }
+  .signin .banner {
+    grid-column: 1 / -1;
   }
   .home .button {
     min-height: 44px;
   }
   .home .me {
-    flex-basis: 100%;
+    grid-column: 1 / -1;
     background: none;
-  }
-  .signin .title.small {
-    flex-direction: column;
   }
   .signin .panel {
     max-width: 400px;

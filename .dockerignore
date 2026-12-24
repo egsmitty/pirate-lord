@@ -1,0 +1,10 @@
+.git
+.cache
+.cache-*
+**/node_modules
+**/dist
+data
+*.db
+.env
+tests
+docs

@@ -108,7 +108,7 @@ function PersonSheet({
     ['Best round', total(row.bestRound)],
     [
       'Edge',
-      `${row.edge.toFixed(2)} ×`,
+      `${row.edge.toFixed(2)}×`,
       'Wins compared with an even chance at each table. 1 is par.',
     ],
     ['Exact bids', percent(row.exactRate)],

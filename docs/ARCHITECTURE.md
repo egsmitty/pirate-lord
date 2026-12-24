@@ -1,0 +1,73 @@
+# How it is built
+
+```
+packages/engine   the rules: pure functions, no clock, network or randomness of their own
+packages/bots     bots, which see only what a player sees; the crew's characters and lines
+packages/server   rooms, saving, accounts, leaderboard; the only authority; serves the built client
+packages/client   the phone app: draws views and sends wishes, never decides a rule
+bench/            benchmarks, the stress run, and the tools that taught the bots
+tests/browser/    whole games played by several phones in WebKit and Chromium
+```
+
+Lint rules in `eslint.config.js` enforce who may import what. The client, for example, can't import
+`applyAction` or `legalPlays`; the server tells it which cards are blocked.
+
+## Engine
+
+`applyAction(state, action)` returns a new state or throws `IllegalAction`. A game is its config, its
+seed and its list of actions, and `replay` gives exactly the same game again. The phases are lobby,
+dealing, bidding, playing, trickEnd, roundEnd and gameOver.
+
+Cards are numbers from 0 to 67 (`cards.ts`). At two seats the Ghost is seat 2. The shuffle uses
+sfc32 with 128 bits of state, seeded by the server from the system's secure random source, so nobody
+can find the seed from their own hand.
+
+`viewFor(state, seat)` is the only way out of the engine for a player: own hand, public cards, and bids
+only once all are in. The client and the bots both get this and nothing else.
+
+## One move, start to finish
+
+1. The phone sends `act` with a random action ID and the round, phase and trick it was meant for.
+2. The room (`room.ts`) ignores an ID it has seen, and refuses a move meant for another moment.
+   A stale phone gets a fresh snapshot instead of an error. There is no global version check, since
+   during bidding other people's bids would invalidate yours.
+3. The engine applies it. The action is **saved to SQLite before anyone hears of it**.
+4. Every seat gets a full snapshot of its own view plus the events that just happened. There are no
+   patches, so reconnecting is only another snapshot.
+5. On the phone, `playback.ts` shows snapshots one after another so every card can be seen. If it falls
+   behind or the phone wakes up, it jumps to the newest.
+
+Timers (bot pauses, sweeping a trick, the next round) live in the room and are set again from the state
+after a restart. All waits are in `timings.ts`. With nobody connected, nothing advances.
+
+## Staying connected
+
+`net.ts` keeps one WebSocket, checks it on every wake-up (`visibilitychange`, `pageshow`, `online`) and
+every 10 seconds, and retries quickly. "Reconnecting…" appears after 2 seconds. A move made without a
+connection is sent again when it returns. A saved token signs in silently; name and PIN on any device
+does the same job. The newest page of a person has the seat.
+
+## Data
+
+SQLite in `data/lan.db`, or `online.db` in production: profiles (PIN as a salted scrypt hash), sessions,
+rooms with their games, actions, and finished games for the leaderboard. A game is recorded when its tenth
+round is scored. The leaderboard is computed from finished games each time, so its definitions can
+change without migrating anything.
+
+## Safety, sized for a family
+
+Everything from a phone is checked against a schema. Five wrong PINs mean a minute's wait. Guessing room
+codes is limited. Online, making a profile or opening a table needs the family passphrase. The family list
+is visible to anyone with the address, because picking your name from it is how you sign in.
+
+## Testing
+
+| Command                | What                                                                                                |
+| ---------------------- | --------------------------------------------------------------------------------------------------- |
+| `npm test`             | rules, worked examples, properties, privacy, bots, server; seconds                                  |
+| `npm run test:browser` | several phones, two engines, a killed server, plain http on the LAN; about 10 minutes               |
+| `npm run stress`       | 10,000 bot games with every action checked; about 10 minutes                                        |
+| `npm run bench`        | bot win rates                                                                                       |
+| `npm run screens`      | photographs every screen at 7 sizes into `.cache/screens` and checks for overflow and small targets |
+
+In development, `/gallery` shows all art and `/scene` shows single screens in fixed states.

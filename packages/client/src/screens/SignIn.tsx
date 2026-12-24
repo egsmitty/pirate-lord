@@ -19,7 +19,7 @@ export function SignIn() {
   const step: Step = chosen.at === 'names' && crew.length === 0 ? { at: 'new' } : chosen;
   const back = () => setStep({ at: 'names' });
   return (
-    <main className="screen signin">
+    <main className="screen signin" key={step.at}>
       <Title small={step.at !== 'names'} />
       {invite && <p className="banner">You’re invited to table {invite}. First, who are you?</p>}
       {step.at === 'names' && (
@@ -44,6 +44,7 @@ export function SignIn() {
       {step.at === 'new' && (
         <NewProfile
           passphrase={welcome?.passphrase ?? false}
+          first={AVATARS.find((it) => !crew.some(({ avatar }) => avatar === it)) ?? 'parrot'}
           onBack={crew.length ? back : undefined}
           onKnown={(name) => {
             const known = crew.find((it) => it.name.toLowerCase() === name.toLowerCase());
@@ -103,15 +104,18 @@ function EnterPin({
 
 function NewProfile({
   passphrase,
+  first,
   onBack,
   onKnown,
 }: {
   passphrase: boolean;
+  /** A picture nobody has yet. */
+  first: AvatarId;
   onBack: (() => void) | undefined;
   onKnown: (name: string) => void;
 }) {
   const [name, setName] = useState('');
-  const [avatar, setAvatar] = useState<AvatarId>('parrot');
+  const [avatar, setAvatar] = useState<AvatarId>(first);
   const [phrase, setPhrase] = useState('');
   const [choosingPin, setChoosingPin] = useState(false);
   const [error, setError] = useState('');

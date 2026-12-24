@@ -37,7 +37,8 @@ export function HomeScreen() {
   };
 
   if (open === 'leaderboard') return <LeaderboardScreen onBack={() => setOpen(null)} />;
-  const games = welcome?.games ?? [];
+  // The game that has gone furthest first.
+  const games = [...(welcome?.games ?? [])].sort((a, b) => b.round - a.round);
   return (
     <main className="screen home">
       <Title />
