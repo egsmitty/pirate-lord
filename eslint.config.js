@@ -8,7 +8,9 @@ const forbid = (files, patterns, rules = {}) => ({
   rules: {
     'no-restricted-imports': [
       'error',
-      { patterns: patterns.map(([regex, message]) => ({ regex, message: `Boundary: ${message}` })) },
+      {
+        patterns: patterns.map(([regex, message]) => ({ regex, message: `Boundary: ${message}` })),
+      },
     ],
     ...rules,
   },

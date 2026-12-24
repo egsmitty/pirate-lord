@@ -1,1 +1,13 @@
-{ "name": "@pirate/bots", "version": "1.0.0", "private": true, "type": "module", "exports": { ".": "./src/index.ts", "./characters": "./src/characters.ts" }, "dependencies": { "@pirate/engine": "*" } }
+{
+  "name": "@pirate/bots",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./characters": "./src/characters.ts"
+  },
+  "dependencies": {
+    "@pirate/engine": "*"
+  }
+}
