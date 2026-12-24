@@ -1477,11 +1477,11 @@ h3 {
   font-weight: 400;
   text-align: center;
 }
-.round-card thead th:nth-child(n + 2) {
-  width: 13%;
+.round-card thead th:nth-child(2) {
+  width: 9%;
 }
-.round-card thead th:nth-child(n + 4) {
-  width: 15%;
+.round-card thead th:nth-child(n + 3) {
+  width: 13%;
 }
 .round-card thead th:first-child {
   text-align: left;
