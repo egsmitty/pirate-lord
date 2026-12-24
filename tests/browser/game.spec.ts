@@ -1,5 +1,5 @@
 import { networkInterfaces } from 'node:os';
-import { expect, Phone, Server, setSail, test } from './crew';
+import { expect, Phone, Server, setSail, test, type Reading } from './crew';
 
 const nothing = () => false;
 
@@ -57,10 +57,8 @@ test('a double tap plays one card, and one tap plays none', async ({ phone }) =>
   const { crew } = await setSail(phone, ['Ana', 'Ben']);
   const [ana, ben] = crew as [Phone, Phone];
   // Round 3, Ana to play, with cards to spare.
-  const inRound3 = async () => {
-    const now = await ana.read();
-    return now.round === 3 && now.playable.length > 0 && now.phase === 'playing';
-  };
+  const inRound3 = (now: Reading) =>
+    now.round === 3 && now.playable.length > 0 && now.phase === 'playing';
   let stop = false;
   const others = ben.playUntil(() => stop);
   await ana.playUntil(inRound3);
@@ -81,10 +79,9 @@ test('a double tap plays one card, and one tap plays none', async ({ phone }) =>
 test('reload, rotate and a dropped line in the middle of a turn', async ({ phone }) => {
   const { crew } = await setSail(phone, ['Ana'], 3);
   const [ana] = crew as [Phone];
-  await ana.playUntil(async () => {
-    const now = await ana.read();
-    return now.round === 4 && now.playable.length > 1 && now.phase === 'playing';
-  });
+  await ana.playUntil(
+    (now) => now.round === 4 && now.playable.length > 1 && now.phase === 'playing',
+  );
   const before = await ana.read();
   const card = before.playable.find((it) => it !== 66)!;
 
@@ -132,7 +129,7 @@ test('the line drops during bidding', async ({ phone }) => {
 test('a fresh browser takes the seat back by tapping the name', async ({ phone }) => {
   const { crew } = await setSail(phone, ['Ana', 'Ben']);
   const [ana, ben] = crew as [Phone, Phone];
-  await Promise.all(crew.map((it) => it.playUntil(async () => (await it.read()).round === 2)));
+  await Promise.all(crew.map((it) => it.playUntil((now) => now.round === 2)));
   await expect.poll(async () => (await ana.read()).cards.length).toBe(2);
   const { cards } = await ana.read();
   const other = await (await phone('Ana')).signIn();
@@ -153,10 +150,9 @@ test('the server is killed and started again', async ({ phone, server }) => {
   const [ana, ben] = crew as [Phone, Phone];
   let stop = false;
   const benPlays = ben.playUntil(() => stop);
-  await ana.playUntil(async () => {
-    const now = await ana.read();
-    return now.round === 3 && now.playable.length > 0 && now.phase === 'playing';
-  });
+  await ana.playUntil(
+    (now) => now.round === 3 && now.playable.length > 0 && now.phase === 'playing',
+  );
   const before = await ana.read();
   await server.kill();
   await expect(ana.page.getByText('Reconnecting…')).toBeVisible();
@@ -165,7 +161,7 @@ test('the server is killed and started again', async ({ phone, server }) => {
   expect((await ana.read()).cards).toEqual(before.cards);
   stop = true;
   await benPlays;
-  await Promise.all(crew.map((it) => it.playUntil(async () => (await it.read()).round === 5)));
+  await Promise.all(crew.map((it) => it.playUntil((now) => now.round === 5)));
 });
 
 test('the host leaves: someone else takes over, and a mate can play on', async ({ phone }) => {
@@ -179,9 +175,7 @@ test('the host leaves: someone else takes over, and a mate can play on', async (
   await ben.button('Close').tap();
   await ben.button(/Let a First Mate play/).tap();
   await expect(cleo.page.locator('.chip em.mate')).toBeVisible();
-  await Promise.all(
-    [ben, cleo].map((it) => it.playUntil(async () => (await it.read()).round === 3)),
-  );
+  await Promise.all([ben, cleo].map((it) => it.playUntil((now) => now.round === 3)));
   // Back again: the seat is Ana's at once.
   await ana.button(/Continue/).tap();
   await expect(ana.page.locator('.table')).toBeVisible();
@@ -210,7 +204,7 @@ test('online, a phone types the family passphrase once', async ({ phone, server 
   const ana = await phone('Ana');
   await ana.page.getByLabel('Family passphrase').fill('kraken soup');
   await ana.signUp();
-  await ana.button('Sign out').tap();
+  await ana.button('Not you?').tap();
   // Her own phone remembers it.
   await ana.signIn();
   const other = await phone('Ana');

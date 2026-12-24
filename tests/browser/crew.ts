@@ -71,6 +71,8 @@ export class Server {
   }
 }
 
+export type Reading = Awaited<ReturnType<Phone['read']>>;
+
 /** One person with one phone, who does everything through the screen. */
 export class Phone {
   /** Sockets of this phone, so that a test can cut the line. */
@@ -186,9 +188,8 @@ export class Phone {
     else await this.tapCard(card);
   }
 
-  /** Does whatever the screen asks for next, if anything. */
-  async step(): Promise<'over' | 'acted' | 'waited'> {
-    const now = await this.read();
+  /** Does whatever the screen asked for in this reading, if anything. */
+  private async step(now: Reading): Promise<'over' | 'acted' | 'waited'> {
     if (now.over) return 'over';
     try {
       if (now.canBid) {
@@ -210,11 +211,16 @@ export class Phone {
     }
   }
 
-  /** Plays until `done`, and fails if the table stands still. */
-  async playUntil(done: () => boolean | Promise<boolean>): Promise<void> {
+  /**
+   * Plays until `done`, and fails if the table stands still. It decides and acts on one and the same
+   * reading: with two, the next round could start in between and get a bid nobody asked for.
+   */
+  async playUntil(done: (now: Reading) => boolean | Promise<boolean>): Promise<void> {
     let last = Date.now();
-    while (!(await done())) {
-      const did = await this.step();
+    for (;;) {
+      const now = await this.read();
+      if (await done(now)) return;
+      const did = await this.step(now);
       if (did === 'over') return;
       if (did === 'acted') last = Date.now();
       if (Date.now() - last > 30_000)
