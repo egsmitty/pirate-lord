@@ -10,7 +10,7 @@ import {
   type Level,
 } from '@pirate/bots/characters';
 import { MAX_SEATS, MIN_SEATS } from '@pirate/engine';
-import type { RoomSnapshot } from '@pirate/server/protocol';
+import type { RoomSnapshot, SeatInfo } from '@pirate/server/protocol';
 import { app, useApp } from '../app/app';
 import { Button, Sheet } from '../app/ui';
 import { faceOf, Portrait } from '../art/Portrait';
@@ -21,14 +21,17 @@ function inviteLink(code: string, shareUrl: string | null): string {
   return `${local && shareUrl ? shareUrl : location.origin}/j/${code}`;
 }
 
+const idOf = (seat: SeatInfo) => (seat.kind === 'bot' ? seat.character : seat.profileId);
+
 export function Lobby({ room }: { room: RoomSnapshot }) {
   const { welcome } = useApp();
-  const [open, setOpen] = useState<number | 'add' | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const host = room.host === room.me;
   const link = inviteLink(room.code, welcome?.shareUrl ?? null);
   const change = (ask: Parameters<typeof app.try<'lobby'>>[1]['change']) =>
     void app.try('lobby', { change: ask });
-  const seat = typeof open === 'number' ? room.seats[open] : undefined;
+  // A sheet follows its pirate, also when they move to another seat.
+  const openSeat = room.seats.findIndex((it) => idOf(it) === open);
   const taken = room.seats.flatMap((it) => (it.kind === 'bot' ? [it.character] : []));
   const enough = room.seats.length >= MIN_SEATS;
 
@@ -46,7 +49,7 @@ export function Lobby({ room }: { room: RoomSnapshot }) {
                 type="button"
                 className={it.present ? '' : 'away'}
                 disabled={!host}
-                onClick={() => setOpen(i)}
+                onClick={() => setOpen(idOf(it))}
               >
                 <Portrait face={faceOf(it)} />
                 <span>{it.kind === 'bot' ? CHARACTERS[it.character].short : it.name}</span>
@@ -120,22 +123,19 @@ export function Lobby({ room }: { room: RoomSnapshot }) {
           onClose={() => setOpen(null)}
         />
       )}
-      {typeof open === 'number' && seat && (
+      {openSeat >= 0 && (
         <SeatSheet
           key={open}
           room={room}
-          seat={open}
+          seat={openSeat}
           taken={taken}
-          onMove={(to) => {
-            change({ type: 'move', seat: open, to });
-            setOpen(to);
-          }}
+          onMove={(to) => change({ type: 'move', seat: openSeat, to })}
           onRemove={() => {
-            change({ type: 'remove', seat: open });
+            change({ type: 'remove', seat: openSeat });
             setOpen(null);
           }}
           onBot={(bot) => {
-            change({ type: 'setBot', seat: open, ...bot });
+            change({ type: 'setBot', seat: openSeat, ...bot });
             setOpen(null);
           }}
           onClose={() => setOpen(null)}

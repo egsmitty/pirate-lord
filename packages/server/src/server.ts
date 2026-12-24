@@ -46,7 +46,12 @@ export async function startServer(options: ServerOptions) {
   const alive = new WeakMap<WebSocket, number>();
 
   sockets.on('connection', (socket, request) => {
-    const forwarded = String(request.headers['x-forwarded-for'] ?? '').split(',')[0]!;
+    // The host's proxy adds the real address last; anything before it may be made up.
+    const forwarded = String(
+      request.headers['fly-client-ip'] ?? request.headers['x-forwarded-for'] ?? '',
+    )
+      .split(',')
+      .at(-1)!;
     const address =
       (options.behindProxy && forwarded.trim()) || request.socket.remoteAddress || 'unknown';
     const page = new Connection(address, (message) => {

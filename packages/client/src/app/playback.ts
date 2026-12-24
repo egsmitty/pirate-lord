@@ -29,7 +29,6 @@ export class Playback {
   add(room: RoomSnapshot): void {
     this.queue.push(room);
     const waiting = this.queue.reduce((sum, it) => sum + holdFor(it), 0);
-    // A snapshot without events is an answer to "where are we?", not part of a story.
     if (document.hidden || waiting - holdFor(room) > MOST_BEHIND) this.jump();
     else if (!this.timer) this.next();
   }

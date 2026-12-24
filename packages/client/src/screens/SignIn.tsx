@@ -46,8 +46,12 @@ export function SignIn() {
           passphrase={welcome?.passphrase ?? false}
           first={AVATARS.find((it) => !crew.some(({ avatar }) => avatar === it)) ?? 'parrot'}
           onBack={crew.length ? back : undefined}
-          onKnown={(name) => {
-            const known = crew.find((it) => it.name.toLowerCase() === name.toLowerCase());
+          onKnown={async (name) => {
+            // They may have joined on another phone since this page was opened.
+            await app.refreshHome();
+            const known = (app.read().welcome?.crew ?? []).find(
+              (it) => it.name.toLowerCase() === name.toLowerCase(),
+            );
             setStep(known ? { at: 'pin', ...known } : { at: 'names' });
           }}
         />
@@ -112,7 +116,7 @@ function NewProfile({
   /** A picture nobody has yet. */
   first: AvatarId;
   onBack: (() => void) | undefined;
-  onKnown: (name: string) => void;
+  onKnown: (name: string) => Promise<void>;
 }) {
   const [name, setName] = useState('');
   const [avatar, setAvatar] = useState<AvatarId>(first);
@@ -167,7 +171,7 @@ function NewProfile({
         <p className="error" role="alert">
           {error}{' '}
           {known && (
-            <button type="button" className="link" onClick={() => onKnown(name.trim())}>
+            <button type="button" className="link" onClick={() => void onKnown(name.trim())}>
               Yes, that’s me
             </button>
           )}

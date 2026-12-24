@@ -1,24 +1,23 @@
-import { useEffect, useState } from 'react';
 import { CHARACTERS } from '@pirate/bots/characters';
 import { GHOST, STRINGS } from '@pirate/engine';
 import type { RoomSnapshot } from '@pirate/server/protocol';
 import { total } from '../app/words';
 import { faceOf, Portrait } from '../art/Portrait';
+import type { Speech } from './speech';
 
 /** Everyone else, in playing order from my left, and what they have to say. */
 export function Opponents({
   room,
   landscape,
-  banter,
+  speech,
 }: {
   room: RoomSnapshot;
   landscape: boolean;
-  banter: boolean;
+  speech: Speech | null;
 }) {
   const view = room.view!;
   const others = Array.from({ length: view.seats - 1 }, (_, i) => (view.me + 1 + i) % view.seats);
   if (view.seats === 2) others.push(GHOST);
-  const speech = useSpeech(room, banter);
   /** `spot` says which way a bubble has room to grow. */
   const chip = (seat: number, spot: string) => (
     <Chip
@@ -97,7 +96,10 @@ function Chip({
       <span className="chip-facts">
         {bidding ? (
           <b className={view.hasBid[seat] ? 'in' : ''}>
-            {view.hasBid[seat] ? 'Bid in' : 'Bidding'}
+            <span className="unseen">{view.hasBid[seat] ? 'Bid in' : 'Bidding'}</span>
+            <svg viewBox="0 0 20 14" aria-hidden>
+              <path d={view.hasBid[seat] ? 'M3 7 8 12 17 2' : 'M3 8h.1M10 8h.1M17 8h.1'} />
+            </svg>
           </b>
         ) : (
           bid !== null &&
@@ -107,11 +109,7 @@ function Chip({
             </b>
           )
         )}
-        {!bidding && (
-          <span aria-label={`${total(view.totals[seat]!)} points`}>
-            {total(view.totals[seat]!)}
-          </span>
-        )}
+        <span aria-label={`${total(view.totals[seat]!)} points`}>{total(view.totals[seat]!)}</span>
       </span>
       {state === 'away' && <em>Away</em>}
       {it.kind === 'person' && it.standIn && <em className="mate">Mate</em>}
@@ -122,23 +120,4 @@ function Chip({
       )}
     </div>
   );
-}
-
-/** One bubble at a time, gone after a few seconds. */
-function useSpeech(room: RoomSnapshot, on: boolean) {
-  const [speech, setSpeech] = useState<{ seat: number; text: string } | null>(null);
-  const said = room.events.find((event) => event.type === 'says');
-  const { seq } = room;
-  useEffect(() => {
-    if (!on) return setSpeech(null);
-    if (said?.type === 'says') setSpeech({ seat: said.seat, text: said.text });
-    // Every snapshot brings its own events; `seq` tells a repeated line from a repeated render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seq, on]);
-  useEffect(() => {
-    if (!speech) return;
-    const timer = setTimeout(() => setSpeech(null), 3600);
-    return () => clearTimeout(timer);
-  }, [speech]);
-  return speech;
 }

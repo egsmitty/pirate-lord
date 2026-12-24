@@ -66,6 +66,8 @@ export class Room {
   private readonly viewers = new Map<string, Viewer>();
   /** Since when each person has been away. */
   private readonly awaySince = new Map<string, number>();
+  /** Who left on purpose, rather than locking a phone. */
+  private readonly left = new Set<string>();
   private readonly ready = new Set<number>();
   /** The last action IDs of each person, to ignore a repeated tap. */
   private readonly recent = new Map<string, string[]>();
@@ -137,12 +139,13 @@ export class Room {
       this.record.seats.push({ kind: 'person', profileId, standIn: false, botBids: [] });
     }
     this.viewers.set(profileId, viewer);
+    this.left.delete(profileId);
     this.awaySince.delete(profileId);
     const seat = this.record.seats[this.seatOf(profileId)]!;
     // Coming back takes the seat back from the First Mate at once.
     if (seat.kind === 'person') seat.standIn = false;
     this.save();
-    this.publish();
+    this.publish(profileId);
     this.arm();
   }
 
@@ -158,12 +161,14 @@ export class Room {
   /** Leaving on purpose: gives up the seat in a lobby, keeps it in a game. */
   leave(profileId: string): void {
     this.viewers.delete(profileId);
+    this.left.add(profileId);
     const seat = this.seatOf(profileId);
     if (seat < 0) return;
     if (this.inLobby) this.record.seats.splice(seat, 1);
     else this.awaySince.set(profileId, Date.now());
     if (this.people().length === 0) return this.drop();
-    if (this.finished && this.viewers.size === 0) return this.drop();
+    // A locked phone may still come back to the podium.
+    if (this.finished && this.people().every((id) => this.left.has(id))) return this.drop();
     if (this.record.hostId === profileId) this.passHat();
     this.save();
     this.publish();
@@ -309,8 +314,7 @@ export class Room {
     try {
       if (move.type === 'bid') {
         if (at.phase !== 'bidding' || state.phase !== 'bidding') throw this.stale();
-        this.commit({ type: 'bid', seat, bid: move.bid });
-        return;
+        return this.bidMyself(seat, move.bid);
       }
       if (at.phase !== 'playing' || at.trick !== state.tricks.length) throw this.stale();
       const play: Action = { type: 'play', seat, card: move.card, ...(move.as && { as: move.as }) };
@@ -320,6 +324,20 @@ export class Room {
       else this.commit(play);
     } catch (error) {
       if (error instanceof IllegalAction) throw this.stale(error.message);
+      throw error;
+    }
+  }
+
+  /** A person's own bid also undoes the mark that a First Mate had bid for them this round. */
+  private bidMyself(seatNumber: number, bid: number): void {
+    const seat = this.record.seats[seatNumber]!;
+    if (seat.kind !== 'person') return;
+    const { botBids } = seat;
+    seat.botBids = botBids.filter((round) => round !== this.round);
+    try {
+      this.commit({ type: 'bid', seat: seatNumber, bid });
+    } catch (error) {
+      seat.botBids = botBids;
       throw error;
     }
   }
@@ -528,11 +546,12 @@ export class Room {
     };
   }
 
-  snapshotFor(profileId: string, events: RoomEvent[] = []): RoomSnapshot {
+  snapshotFor(profileId: string, events: RoomEvent[] = [], fresh = true): RoomSnapshot {
     const me = this.seatOf(profileId);
     return {
       code: this.code,
       seq: this.seq,
+      fresh,
       gameId: this.record.gameId,
       seats: this.record.seats.map((seat) => this.seatInfo(seat)),
       me,
@@ -548,12 +567,16 @@ export class Room {
     this.viewers.get(profileId)?.send({ type: 'room', room: this.snapshotFor(profileId) });
   }
 
-  private publish(): void {
+  /** `returning` has just come back, and needs the whole picture at once. */
+  private publish(returning?: string): void {
     this.seq++;
     const events = this.events;
     this.events = [];
     for (const [profileId, viewer] of this.viewers)
-      viewer.send({ type: 'room', room: this.snapshotFor(profileId, events) });
+      viewer.send({
+        type: 'room',
+        room: this.snapshotFor(profileId, events, profileId === returning),
+      });
   }
 
   private tellAll(message: ServerMessage): void {

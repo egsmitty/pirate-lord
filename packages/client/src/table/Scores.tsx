@@ -4,6 +4,7 @@ import type { RoomSnapshot } from '@pirate/server/protocol';
 import { bonusNames, highlights, ranks, signed, total } from '../app/words';
 import { Button, Sheet } from '../app/ui';
 import { faceOf, Portrait } from '../art/Portrait';
+import type { Speech } from './speech';
 
 /** Everything about scores: the card after a round, the whole sheet, and the podium. */
 
@@ -54,14 +55,30 @@ export function ScoreSheet({ room, onClose }: { room: RoomSnapshot; onClose: () 
   );
 }
 
+/** What a pirate has to say about the result. */
+function Remark({ room, speech }: { room: RoomSnapshot; speech: Speech | null }) {
+  const seat = speech && room.seats[speech.seat];
+  if (!seat) return null;
+  return (
+    <p className="remark" role="status">
+      <Portrait face={faceOf(seat)} />
+      <q>{speech.text}</q>
+    </p>
+  );
+}
+
 export function RoundCard({
   room,
+  speech,
   onNext,
   onSheet,
+  onRules,
 }: {
   room: RoomSnapshot;
+  speech: Speech | null;
   onNext: () => void;
   onSheet: () => void;
+  onRules: () => void;
 }) {
   const view = room.view!;
   const result = view.results.at(-1)!;
@@ -77,7 +94,8 @@ export function RoundCard({
       className="round-card"
       footer={
         <>
-          <Button onClick={onSheet}>All rounds</Button>
+          <Button onClick={onRules}>Rules</Button>
+          <Button onClick={onSheet}>Scores</Button>
           <Button kind="main" disabled={tapped ?? false} onClick={onNext}>
             {tapped
               ? `Waiting for ${waiting.length === 1 ? waiting[0]!.name : `${waiting.length} others`}`
@@ -89,6 +107,7 @@ export function RoundCard({
         </>
       }
     >
+      <Remark room={room} speech={speech} />
       <table>
         <thead>
           <tr>
@@ -156,11 +175,13 @@ function Countdown({ ms }: { ms: number | null }) {
 
 export function Podium({
   room,
+  speech,
   onAgain,
   onHome,
   onSheet,
 }: {
   room: RoomSnapshot;
+  speech: Speech | null;
   onAgain: () => void;
   onHome: () => void;
   onSheet: () => void;
@@ -193,6 +214,7 @@ export function Podium({
         ))}
       </ol>
       <section className="panel">
+        <Remark room={room} speech={speech} />
         {order.length > 3 && (
           <ol className="others">
             {order.slice(3).map((i) => (

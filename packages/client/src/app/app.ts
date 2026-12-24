@@ -100,7 +100,7 @@ class App {
     const code = invite ?? load('room');
     if (!code) return;
     try {
-      await this.net.ask('joinRoom', { code });
+      await this.net.ask('joinRoom', { code, here: !document.hidden });
       this.usedInvite();
       save('room', code);
       const { unsent } = this;
@@ -132,7 +132,7 @@ class App {
         const { room } = message;
         const { gameId, code } = this.state.room ?? {};
         // The first snapshot after a break or of a new table is shown at once.
-        if (room.events.length === 0 || code !== room.code || gameId !== room.gameId) {
+        if (room.fresh || code !== room.code || gameId !== room.gameId) {
           this.playback.clear();
           this.set({ room });
         } else this.playback.add(room);

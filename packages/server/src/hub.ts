@@ -187,7 +187,7 @@ export class Hub {
         this.createRoom(page, me, message.vsBots);
         return null;
       case 'joinRoom':
-        this.joinRoom(page, me, message.code);
+        this.joinRoom(page, me, message.code, message.here ?? true);
         return null;
       case 'leaveRoom': {
         const { room } = page;
@@ -196,8 +196,8 @@ export class Hub {
         return null;
       }
       case 'presence':
-        if (message.here) page.room?.enter(me.id, page);
-        else page.room?.away(me.id, page);
+        if (!message.here) page.room?.away(me.id, page);
+        else if (page.room && page.room.seatOf(me.id) >= 0) page.room.enter(me.id, page);
         return null;
     }
 
@@ -206,6 +206,9 @@ export class Hub {
     switch (message.type) {
       case 'lobby':
         room.change(me.id, message.change);
+        // Someone taken off the table must not wander back in when their phone wakes up.
+        for (const it of this.pages.values())
+          if (it.room === room && it.profile && room.seatOf(it.profile.id) < 0) it.room = null;
         return null;
       case 'start':
         room.start(me.id);
@@ -338,7 +341,7 @@ export class Hub {
     room.enter(me.id, page);
   }
 
-  private joinRoom(page: Connection, me: Profile, typed: string): void {
+  private joinRoom(page: Connection, me: Profile, typed: string, here: boolean): void {
     const wait = this.codeTries.blocked(me.id);
     if (wait) throw new Refused('tooManyTries', `Too many tries. Wait ${wait} seconds.`);
     const room = this.rooms.get(typed.trim().toUpperCase());
@@ -349,8 +352,10 @@ export class Hub {
     if (room.seatOf(me.id) < 0 && !room.inLobby)
       throw new Refused('alreadyStarted', 'That game has already set sail without you.');
     this.stepOut(page, me, room);
-    room.enter(me.id, page);
     page.room = room;
+    // A locked phone may reconnect by itself. That doesn't mean anyone is looking at it.
+    if (here || room.seatOf(me.id) < 0) room.enter(me.id, page);
+    else room.away(me.id, page);
   }
 }
 

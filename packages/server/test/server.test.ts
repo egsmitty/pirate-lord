@@ -325,6 +325,63 @@ describe('phones that come and go', () => {
     await back.until(myTurn);
   });
 
+  it('someone taken off the table does not wander back in when their phone wakes up', async () => {
+    const ana = await Phone.join(server.port, 'Ana');
+    const ben = await Phone.join(server.port, 'Ben');
+    await ana.ask('createRoom', { vsBots: false });
+    await ben.ask('joinRoom', { code: ana.room!.code });
+    await ana.ask('lobby', { change: { type: 'remove', seat: 1 } });
+    await ben.until((room) => room === null);
+    await ben.ask('presence', { here: false });
+    await ben.ask('presence', { here: true });
+    await ana.ask('ping', {});
+    expect(ana.room!.seats).toHaveLength(1);
+    expect(ben.room).toBeNull();
+  });
+
+  it('a phone that reconnects while locked still counts as away', async () => {
+    const [ana, ben] = (await table(2)) as [Phone, Phone];
+    ben.drop();
+    await ana.until((room) => room!.seats[1]!.canHandOver);
+    const again = await Phone.open(server.port, ben.token);
+    await again.ask('joinRoom', { code: ana.room!.code, here: false });
+    await ana.ask('ping', {});
+    expect(ana.room!.seats[1]).toMatchObject({ present: false, canHandOver: true });
+    await ana.ask('handOver', { seat: 1 });
+    await ana.until((room) => (room!.seats[1] as { standIn: boolean }).standIn);
+    await again.ask('presence', { here: true });
+    await ana.until((room) => room!.seats[1]!.present);
+    expect(ana.room!.seats[1]).toMatchObject({ standIn: false });
+    expect(again.room!.fresh).toBe(true);
+    expect(ana.room!.fresh).toBe(false);
+  });
+
+  it('the podium waits for a locked phone, and goes when everyone has left', async () => {
+    const [ana, ben] = (await table(2)) as [Phone, Phone];
+    const { code } = ana.room!;
+    await autoplay([ana, ben], isOver);
+    await ben.ask('presence', { here: false });
+    await ana.ask('leaveRoom', {});
+    await ben.ask('presence', { here: true });
+    await ben.until((room) => room?.view?.phase === 'gameOver');
+    await ben.ask('leaveRoom', {});
+    await expect(ben.ask('joinRoom', { code })).rejects.toMatchObject({ code: 'noSuchRoom' });
+  }, 40_000);
+
+  it('replacing the bid of a First Mate makes the round your own again', async () => {
+    const [ana, ben] = (await table(2)) as [Phone, Phone];
+    const { code } = ana.room!;
+    const botBids = () => store.rooms().find((room) => room.code === code)!.seats[1]!;
+    await ben.ask('presence', { here: false });
+    await ana.until((room) => room!.seats[1]!.canHandOver);
+    await ana.ask('handOver', { seat: 1 });
+    await ana.until((room) => room!.view!.hasBid[1]!);
+    expect(botBids()).toMatchObject({ botBids: [1] });
+    await ben.ask('presence', { here: true });
+    await ben.act({ type: 'bid', bid: 1 });
+    expect(botBids()).toMatchObject({ botBids: [] });
+  });
+
   it('ending early records nothing', async () => {
     const [ana, ben] = await table(2);
     await expect(ben!.ask('endGame', {})).rejects.toMatchObject({ code: 'notAllowed' });

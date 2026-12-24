@@ -101,6 +101,7 @@ function room(
   return {
     code: 'KTRN',
     seq: 1,
+    fresh: true,
     gameId: 'scene',
     seats: Array.from({ length: seats }, (_, i) => seatInfo(i)),
     me: 0,

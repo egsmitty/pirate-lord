@@ -998,6 +998,14 @@ h3 {
 .chip-facts b {
   color: var(--brass);
 }
+.chip-facts b svg {
+  width: 17px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 3.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .chip-facts .shown {
   animation: pop 0.5s ease-out;
 }
@@ -1543,6 +1551,28 @@ h3 {
 }
 .down svg {
   fill: var(--coral);
+}
+.round-card > footer {
+  gap: 7px;
+}
+.round-card > footer .button {
+  width: auto;
+  padding: 8px 12px;
+}
+.round-card > footer .main {
+  flex: 1;
+}
+.remark {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+}
+.remark .portrait {
+  width: 34px;
+}
+.remark q {
+  font: italic 18px/1.15 var(--flavor);
 }
 .countdown {
   min-width: 28px;

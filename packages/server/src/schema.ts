@@ -29,7 +29,12 @@ const message = z.discriminatedUnion('type', [
   plain('signOut'),
   plain('home'),
   z.object({ type: z.literal('createRoom'), id, vsBots: z.boolean(), passphrase }),
-  z.object({ type: z.literal('joinRoom'), id, code: z.string().max(10) }),
+  z.object({
+    type: z.literal('joinRoom'),
+    id,
+    code: z.string().max(10),
+    here: z.boolean().optional(),
+  }),
   plain('leaveRoom'),
   z.object({
     type: z.literal('lobby'),

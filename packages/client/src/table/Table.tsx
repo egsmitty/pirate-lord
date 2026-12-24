@@ -10,6 +10,8 @@ import { BidPanel } from './BidPanel';
 import { Hand } from './Hand';
 import { Opponents } from './Opponents';
 import { Podium, RoundCard, ScoreSheet } from './Scores';
+import { isFlying, sentNow, type Sent } from './sent';
+import { useSpeech } from './speech';
 import { LastTrick, Trick } from './Trick';
 
 /** What the table can ask for. The real app talks to the server; the dev scenes do nothing. */
@@ -44,15 +46,16 @@ export function Table({
   const [open, setOpen] = useState<Open>(start);
   const [lifted, setLifted] = useState<Card | null>(null);
   /** The card on its way to the server: it leaves the hand at once. */
-  const [sent, setSent] = useState<{ card: Card; seq: number } | null>(null);
+  const [sent, setSent] = useState<Sent | null>(null);
+  const speech = useSpeech(room, banter);
   const close = useCallback(() => setOpen(null), []);
 
   const last = view.tricks.at(-1);
   const leadsNext = view.phase === 'trickEnd' && last?.winner === view.me && view.hand.length > 0;
   const waitingForMe = view.phase === 'playing' && view.turn === view.me;
-  const flying = sent !== null && view.hand.includes(sent.card) && room.seq <= sent.seq;
+  const flying = isFlying(sent, room);
   const active = (waitingForMe || leadsNext) && !flying;
-  const hand = flying ? view.hand.filter((card) => card !== sent.card) : view.hand;
+  const hand = flying ? view.hand.filter((card) => card !== sent?.card) : view.hand;
 
   const played = view.trick.some((play) => play.seat === view.me);
 
@@ -67,7 +70,7 @@ export function Table({
 
   const play = async (card: Card, as?: Declared) => {
     setLifted(null);
-    setSent({ card, seq: room.seq });
+    setSent(sentNow(card, room));
     const taken = await actions.act(as ? { type: 'play', card, as } : { type: 'play', card });
     if (!taken) setSent(null);
   };
@@ -94,6 +97,7 @@ export function Table({
       <div className="podium-wrap">
         <Podium
           room={room}
+          speech={speech}
           onAgain={actions.playAgain}
           onHome={actions.leave}
           onSheet={() => setOpen('scores')}
@@ -139,7 +143,7 @@ export function Table({
         </button>
       </header>
 
-      <Opponents room={room} landscape={landscape} banter={banter} />
+      <Opponents room={room} landscape={landscape} speech={speech} />
 
       <div className="middle" onClick={view.phase === 'trickEnd' ? actions.hurry : undefined}>
         {view.phase === 'bidding' ? (
@@ -201,6 +205,8 @@ export function Table({
           room={room}
           onNext={() => void actions.act({ type: 'next' })}
           onSheet={() => setOpen('scores')}
+          onRules={() => setOpen('rules')}
+          speech={speech}
         />
       )}
       {extra}
