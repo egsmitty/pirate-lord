@@ -19,20 +19,26 @@ const scenes =
   process.argv[2] && process.argv[2] !== 'all' ? process.argv[2].split(',') : [...SCENES, ...PAGES];
 const sizes = process.argv[3] ? process.argv[3].split(',') : SIZES;
 
-const env = { ...process.env, DATA_DIR: mkdtempSync(join(tmpdir(), 'pirate-screens-')) };
-const helpers = ['npx tsx packages/server/src/main.ts', 'npx vite packages/client'].map((command) =>
-  spawn(command, { shell: true, env, stdio: 'ignore' }),
-);
+// Ports of its own, so that a real game on this computer is left alone.
+const env = {
+  ...process.env,
+  PORT: '3999',
+  DATA_DIR: mkdtempSync(join(tmpdir(), 'pirate-screens-')),
+};
+const helpers = [
+  'npx tsx packages/server/src/main.ts',
+  'npx vite packages/client --port 5199 --strictPort',
+].map((command) => spawn(command, { shell: true, env, stdio: 'ignore' }));
 const stop = () => {
   for (const { pid } of helpers)
     if (process.platform === 'win32') spawnSync('taskkill', ['/F', '/T', '/PID', String(pid)]);
     else process.kill(pid);
 };
 process.on('exit', stop);
-const HOME = 'http://localhost:5173/';
+const HOME = 'http://localhost:5199/';
 for (let i = 0; i < 60; i++) {
   const up = await Promise.all(
-    [HOME, 'http://localhost:3000/healthz'].map((url) =>
+    [HOME, 'http://localhost:3999/healthz'].map((url) =>
       fetch(url).then(
         () => true,
         () => false,
