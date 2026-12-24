@@ -11,7 +11,8 @@ npm ci          # once
 npm run lan
 ```
 
-On Windows you can also double-click `Pirate Lord.cmd`, which does both and opens the game.
+On Windows you can also double-click `Pirate Lord.cmd`, which does both and opens the game
+in a window the size of an iPhone 16.
 
 Scan the QR code with every phone, or type the address it shows.
 
