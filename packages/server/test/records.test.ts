@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { CODE_LETTERS, isRude, newCode } from '../src/codes';
 import { buildLeaderboard } from '../src/leaderboard';
@@ -88,8 +92,7 @@ describe('the leaderboard', () => {
 });
 
 describe('export and import', () => {
-  const profile = (id: string, name: string) =>
-    ({ id, name, avatar: 'cat', pinHash: `${id}-hash` }) as const;
+  const profile = (id: string, name: string) => ({ id, name, avatar: 'cat' }) as const;
 
   it('matches people by name, and importing twice changes nothing', () => {
     const lan = new Store(':memory:');
@@ -114,9 +117,37 @@ describe('export and import', () => {
       'online-ana',
       'lan-ben',
     ]);
-    expect(online.profileByName('ana')!.pinHash).toBe('online-ana-hash');
+    expect(online.profileByName('ana')!.id).toBe('online-ana');
     expect(online.profiles()).toHaveLength(2);
     expect(planImport(online, data)).toMatchObject({ newGames: 0, knownGames: 1 });
+  });
+});
+
+describe('a file from when there were PINs', () => {
+  it('keeps its people and signed-in phones', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'pirate-old-'));
+    const file = join(folder, 'old.db');
+    const old = new Database(file);
+    old.exec(`
+      CREATE TABLE profiles (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE,
+        avatar TEXT NOT NULL, pin_hash TEXT NOT NULL, created INTEGER NOT NULL);
+      CREATE TABLE sessions (
+        token_hash TEXT PRIMARY KEY, profile_id TEXT NOT NULL REFERENCES profiles(id),
+        trusted INTEGER NOT NULL, created INTEGER NOT NULL);
+      INSERT INTO profiles VALUES ('a', 'Ana', 'ana', 'cat', 'salt:hash', 1);
+      INSERT INTO sessions VALUES ('phone', 'a', 0, 1);`);
+    old.close();
+    for (const name of ['Ben', 'Cleo']) {
+      // Opened twice: the second time there is nothing left to change.
+      const store = new Store(file);
+      expect(store.profile('a')).toEqual({ id: 'a', name: 'Ana', avatar: 'cat' });
+      expect(store.session('phone')).toBe('a');
+      store.addProfile({ id: name, name, avatar: 'crab' });
+      store.addSession(`${name}-phone`, name);
+      store.close();
+    }
+    rmSync(folder, { recursive: true });
   });
 });
 

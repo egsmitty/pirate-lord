@@ -4,7 +4,6 @@ import { build } from 'esbuild';
 await build({
   entryPoints: {
     main: 'packages/server/src/main.ts',
-    'reset-pin': 'packages/server/src/cli/reset-pin.ts',
     export: 'packages/server/src/cli/export.ts',
     import: 'packages/server/src/cli/import.ts',
   },

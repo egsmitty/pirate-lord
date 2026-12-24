@@ -44,20 +44,21 @@ after a restart. All waits are in `timings.ts`. With nobody connected, nothing a
 
 `net.ts` keeps one WebSocket, checks it on every wake-up (`visibilitychange`, `pageshow`, `online`) and
 every 10 seconds, and retries quickly. "Reconnecting…" appears after 2 seconds. A move made without a
-connection is sent again when it returns. A saved token signs in silently; name and PIN on any device
+connection is sent again when it returns. A saved token signs in silently; tapping your name on any device
 does the same job. The newest page of a person has the seat.
 
 ## Data
 
-SQLite in `data/lan.db`, or `online.db` in production: profiles (PIN as a salted scrypt hash), sessions,
+SQLite in `data/lan.db`, or `online.db` in production: profiles, sessions,
 rooms with their games, actions, and finished games for the leaderboard. A game is recorded when its tenth
 round is scored. The leaderboard is computed from finished games each time, so its definitions can
 change without migrating anything.
 
 ## Safety, sized for a family
 
-Everything from a phone is checked against a schema. Five wrong PINs mean a minute's wait. Guessing room
-codes is limited. Online, making a profile or opening a table needs the family passphrase. The family list
+Everything from a phone is checked against a schema. Guessing room
+codes is limited. There are no PINs: whoever is in the family can sign in as anyone. Online, signing in
+on a new phone needs the family passphrase, and five wrong ones mean a minute's wait. The family list
 is visible to anyone with the address, because picking your name from it is how you sign in.
 
 ## Testing

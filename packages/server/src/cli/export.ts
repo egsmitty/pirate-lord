@@ -10,4 +10,3 @@ const data = exportAll(store);
 store.close();
 writeFileSync(file, JSON.stringify(data));
 console.log(`Wrote ${data.profiles.length} people and ${data.games.length} games to ${file}`);
-console.log('Keep this file private: it holds PIN hashes, and a 4-digit PIN is easy to work out.');

@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { ROUNDS } from '@pirate/engine';
 import { app, useApp } from '../app/app';
 import { canInstall, install, isApple, isInstalled } from '../app/device';
-import { NetError } from '../app/net';
 import { Button, Sheet } from '../app/ui';
 import { Portrait } from '../art/Portrait';
 import { HowTo } from './HowTo';
@@ -15,17 +14,13 @@ type Open = null | 'join' | 'howto' | 'leaderboard' | 'install';
 export function HomeScreen() {
   const { me, welcome, invite } = useApp();
   const [open, setOpen] = useState<Open>(null);
-  /** Which kind of room is waiting for the family passphrase. */
-  const [asking, setAsking] = useState<null | { vsBots: boolean; wrong: boolean }>(null);
   useEffect(() => void app.refreshHome(), []);
 
-  const create = async (vsBots: boolean, passphrase?: string) => {
+  const create = async (vsBots: boolean) => {
     try {
-      await app.createRoom(vsBots, passphrase);
+      await app.createRoom(vsBots);
     } catch (error) {
-      if (error instanceof NetError && error.code === 'wrongPassphrase')
-        setAsking({ vsBots, wrong: passphrase !== undefined });
-      else app.note((error as Error).message);
+      app.note((error as Error).message);
     }
   };
   const join = async (code: string) => {
@@ -96,19 +91,9 @@ export function HomeScreen() {
           <ol className="steps">
             <li>Tap the Share button in Safari’s toolbar.</li>
             <li>Choose “Add to Home Screen”.</li>
-            <li>Open the game from its new icon and sign in once with your name and PIN.</li>
+            <li>Open the game from its new icon and tap your name once.</li>
           </ol>
         </Sheet>
-      )}
-      {asking && (
-        <PassphraseSheet
-          wrong={asking.wrong}
-          onClose={() => setAsking(null)}
-          onDone={(phrase) => {
-            setAsking(null);
-            void create(asking.vsBots, phrase);
-          }}
-        />
       )}
     </main>
   );
@@ -157,45 +142,6 @@ function JoinSheet({
           Join
         </button>
         <p className="hint">Or point your phone’s camera at the host’s QR code.</p>
-      </form>
-    </Sheet>
-  );
-}
-
-function PassphraseSheet({
-  wrong,
-  onDone,
-  onClose,
-}: {
-  wrong: boolean;
-  onDone: (phrase: string) => void;
-  onClose: () => void;
-}) {
-  const [phrase, setPhrase] = useState('');
-  return (
-    <Sheet title="Family passphrase" className="small" onClose={onClose}>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (phrase.trim()) onDone(phrase);
-        }}
-      >
-        <p className={wrong ? 'error' : ''}>
-          {wrong ? 'That wasn’t it. Try again.' : 'Needed once on this phone to open a table.'}
-        </p>
-        <label className="field">
-          Passphrase
-          <input
-            value={phrase}
-            autoFocus
-            autoCapitalize="none"
-            autoComplete="off"
-            onChange={(event) => setPhrase(event.target.value)}
-          />
-        </label>
-        <button type="submit" className="button main">
-          Go on
-        </button>
       </form>
     </Sheet>
   );

@@ -25,7 +25,6 @@
     "stress": "tsx bench/stress.ts",
     "bench": "tsx bench/bench.ts",
     "learn": "tsx bench/learn.ts",
-    "reset-pin": "tsx packages/server/src/cli/reset-pin.ts",
     "export": "tsx packages/server/src/cli/export.ts",
     "import": "tsx packages/server/src/cli/import.ts"
   },

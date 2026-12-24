@@ -14,7 +14,7 @@ const SCENES =
     ' ',
   );
 /** Screens outside the table, reached through the real app and a real server. */
-const PAGES = ['signin', 'new', 'pin', 'choosepin', 'home', 'join', 'addbot', 'seat', 'person'];
+const PAGES = ['signin', 'new', 'home', 'join', 'addbot', 'seat', 'person'];
 const scenes =
   process.argv[2] && process.argv[2] !== 'all' ? process.argv[2].split(',') : [...SCENES, ...PAGES];
 const sizes = process.argv[3] ? process.argv[3].split(',') : SIZES;
@@ -50,13 +50,10 @@ for (let i = 0; i < 60; i++) {
 }
 
 const button = (page, name) => page.getByRole('button', { name });
-async function pin(page) {
-  for (const digit of '1357') await page.locator('.keys').getByText(digit, { exact: true }).click();
-}
 async function signUp(page, name) {
   if (await button(page, 'I’m new here').isVisible()) await button(page, 'I’m new here').click();
   await page.getByLabel('Your name').fill(name);
-  await button(page, 'Next: choose a PIN').click();
+  await button(page, 'Climb aboard').click();
 }
 /** Clicks its way to one of PAGES. */
 async function walk(page, name) {
@@ -71,10 +68,7 @@ async function walk(page, name) {
   await page.locator('.signin').waitFor();
   if (name === 'signin') return;
   if (name === 'new') return button(page, 'I’m new here').click();
-  if (name === 'choosepin') return signUp(page, 'Montgomery Jo');
   await page.locator('.names').getByText('Bartholomew IV', { exact: true }).click();
-  if (name === 'pin') return;
-  await pin(page);
   await page.locator('.home').waitFor();
   if (name === 'home') return;
   if (name === 'join') return button(page, 'Join game').click();
@@ -95,7 +89,6 @@ const browser = await chromium.launch();
     await page.goto(HOME);
     await page.locator('.signin').waitFor();
     await signUp(page, name);
-    await pin(page);
     await page.locator('.home').waitFor();
   }
   await button(page, 'Play vs bots').click();

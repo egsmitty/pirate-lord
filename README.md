@@ -25,8 +25,7 @@ Profiles and the leaderboard are in the `data` folder.
 
 | Command                                          | What                                                                             |
 | ------------------------------------------------ | -------------------------------------------------------------------------------- |
-| `npm run reset-pin -- Grandma Jo`                | gives someone a new PIN                                                          |
-| `npm run export` / `npm run import -- file.json` | moves the leaderboard; **the file holds PIN hashes, keep it private**            |
+| `npm run export` / `npm run import -- file.json` | moves the leaderboard                                                            |
 | `npm run dev`                                    | development, at http://localhost:5173                                            |
 | `npm run verify`                                 | types, lint, tests, build                                                        |
 | `npm run test:browser`                           | whole games on simulated phones (once: `npx playwright install webkit chromium`) |

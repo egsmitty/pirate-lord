@@ -129,7 +129,7 @@ test('the line drops during bidding', async ({ phone }) => {
     await expect(page.locator('.table-bar small')).toHaveText('Bids 1 for 1 trick');
 });
 
-test('a fresh browser takes the seat back with name and PIN', async ({ phone }) => {
+test('a fresh browser takes the seat back by tapping the name', async ({ phone }) => {
   const { crew } = await setSail(phone, ['Ana', 'Ben']);
   const [ana, ben] = crew as [Phone, Phone];
   await Promise.all(crew.map((it) => it.playUntil(async () => (await it.read()).round === 2)));
@@ -202,6 +202,30 @@ test('a scanned link leads to the table after signing up', async ({ phone }) => 
   await ben.signUp();
   await expect(ben.page.locator('.ship li')).toHaveCount(2);
   await expect(ana.page.locator('.ship li')).toHaveCount(2);
+});
+
+test('online, a phone types the family passphrase once', async ({ phone, server }) => {
+  await server.kill();
+  await server.start({ FAMILY_PASSPHRASE: 'Kraken Soup' });
+  const ana = await phone('Ana');
+  await ana.page.getByLabel('Family passphrase').fill('kraken soup');
+  await ana.signUp();
+  await ana.button('Sign out').tap();
+  // Her own phone remembers it.
+  await ana.signIn();
+  const other = await phone('Ana');
+  const name = other.page.locator('.names').getByText('Ana', { exact: true });
+  await name.tap();
+  const answer = async (phrase: string) => {
+    await other.page.getByLabel('Passphrase').fill(phrase);
+    await other.button('Go on').tap();
+  };
+  await answer('rum');
+  await expect(other.page.getByText('That wasn’t it')).toBeVisible();
+  await answer('Kraken Soup');
+  await expect(other.page.locator('.home')).toBeVisible();
+  await other.page.reload();
+  await expect(other.page.locator('.home')).toBeVisible();
 });
 
 test('landscape: a game against bots', async ({ phone }) => {

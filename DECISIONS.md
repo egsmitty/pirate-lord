@@ -10,6 +10,8 @@ You may want to change these:
 - The winner of a trick may lead the next one before the old one is swept away.
 - A result is recorded as soon as round 10 is scored.
 - Statistics leave out rounds a bot bid for you, and games where it bid more than two.
+- No PINs, although the spec has them: the family asked. Tap your name and you're in; online, each phone
+  types the family passphrase once. So anyone in the family can sign in as anyone else.
 - Online, the family list is visible to anyone with the address, because that is how you sign in.
 - An empty lobby is dropped after a day, a game after 7 days.
 

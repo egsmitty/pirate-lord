@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { info } from '@pirate/engine';
 import type { HubOptions } from '../src/hub';
-import type { RoomSnapshot } from '../src/protocol';
+import { PROTOCOL, type RoomSnapshot } from '../src/protocol';
 import { startServer } from '../src/server';
 import { Store } from '../src/store';
 import { autoplay, Phone } from './phone';
@@ -66,7 +66,7 @@ describe('signing in', () => {
   it('names are unique ignoring case, and 2 to 14 characters long', async () => {
     const ana = await Phone.join(server.port, 'Ana');
     const other = await Phone.open(server.port);
-    const signUp = (name: string) => other.ask('signUp', { name, avatar: 'cat', pin: '0000' });
+    const signUp = (name: string) => other.ask('signUp', { name, avatar: 'cat' });
     await expect(signUp('aNA')).rejects.toMatchObject({ code: 'nameTaken' });
     await expect(signUp('A')).rejects.toMatchObject({ code: 'invalid' });
     await expect(signUp('A name far too long')).rejects.toMatchObject({ code: 'invalid' });
@@ -74,50 +74,57 @@ describe('signing in', () => {
     expect(ana.token).toHaveLength(64);
   });
 
-  it('after 5 wrong PINs even the right one has to wait', async () => {
-    await Phone.join(server.port, 'Ana', '4321');
-    const thief = await Phone.open(server.port);
-    for (let i = 0; i < 5; i++)
-      await expect(thief.ask('signIn', { name: 'ana', pin: '0000' })).rejects.toMatchObject({
-        code: 'wrongPin',
-      });
-    await expect(thief.ask('signIn', { name: 'Ana', pin: '4321' })).rejects.toMatchObject({
-      code: 'tooManyTries',
+  it('at home a name is enough, and tokens are stored only as hashes', async () => {
+    const ana = await Phone.join(server.port, 'Ana');
+    const other = await Phone.open(server.port);
+    await expect(other.ask('signIn', { name: 'Nobody' })).rejects.toMatchObject({
+      code: 'noSuchName',
     });
+    const { me, token } = await other.ask('signIn', { name: 'ana' });
+    expect(me.name).toBe('Ana');
+    expect(token).not.toBe(ana.token);
+    expect(store.session(token)).toBeNull();
+    // Both phones stay signed in.
+    for (const known of [ana.token, token]) {
+      const again = await Phone.open(server.port, known);
+      expect((await again.ask('hello', { protocol: PROTOCOL, token: known })).me).toEqual(me);
+    }
   });
 
-  it('many wrong PINs at the same moment do not slip past the limit', async () => {
-    await Phone.join(server.port, 'Ana', '4321');
-    const thief = await Phone.open(server.port);
-    const tries = await Promise.allSettled(
-      Array.from({ length: 20 }, () => thief.ask('signIn', { name: 'Ana', pin: '0000' })),
-    );
-    const codes = tries.map((t) => (t as PromiseRejectedResult).reason.code as string);
-    expect(codes.filter((code) => code === 'wrongPin')).toHaveLength(5);
-  });
-
-  it('PINs and tokens are stored only as hashes', async () => {
-    const ana = await Phone.join(server.port, 'Ana', '4321');
-    const dump = JSON.stringify(store.profiles());
-    expect(dump).not.toContain('4321:');
-    expect(dump).toMatch(/"pinHash":"[0-9a-f]{32}:[0-9a-f]{64}"/);
-    expect(store.session(ana.token)).toBeNull();
-  });
-
-  it('online, a new profile or room needs the family passphrase', async () => {
+  it('online, nobody gets in on a new phone without the family passphrase', async () => {
     await shutDown();
     await launch({ passphrase: 'Kraken Soup' });
     const phone = await Phone.open(server.port);
-    const me = { name: 'Ana', avatar: 'cat', pin: '1111' } as const;
+    const me = { name: 'Ana', avatar: 'cat' } as const;
     await expect(phone.ask('signUp', me)).rejects.toMatchObject({ code: 'wrongPassphrase' });
-    await phone.ask('signUp', { ...me, passphrase: 'kraken soup' });
+    const { token } = await phone.ask('signUp', { ...me, passphrase: 'kraken soup' });
     await phone.ask('createRoom', { vsBots: false });
     const elsewhere = await Phone.open(server.port);
-    await elsewhere.ask('signIn', { name: 'Ana', pin: '1111' });
-    await expect(elsewhere.ask('createRoom', { vsBots: false })).rejects.toMatchObject({
+    await expect(elsewhere.ask('signIn', { name: 'Ana' })).rejects.toMatchObject({
       code: 'wrongPassphrase',
     });
-    await elsewhere.ask('createRoom', { vsBots: false, passphrase: 'Kraken Soup' });
+    await expect(elsewhere.ask('createRoom', { vsBots: false })).rejects.toBeTruthy();
+    await elsewhere.ask('signIn', { name: 'Ana', passphrase: ' Kraken soup' });
+    await elsewhere.ask('createRoom', { vsBots: false });
+    // A phone that is signed in is never asked again.
+    const back = await Phone.open(server.port, token);
+    await back.ask('createRoom', { vsBots: false });
+  });
+
+  it('online, many wrong passphrases at the same moment do not slip past the limit', async () => {
+    await shutDown();
+    await launch({ passphrase: 'Kraken Soup' });
+    const ana = await Phone.open(server.port);
+    await ana.ask('signUp', { name: 'Ana', avatar: 'cat', passphrase: 'Kraken Soup' });
+    const thief = await Phone.open(server.port);
+    const tries = await Promise.allSettled(
+      Array.from({ length: 20 }, () => thief.ask('signIn', { name: 'Ana', passphrase: 'rum' })),
+    );
+    const codes = tries.map((t) => (t as PromiseRejectedResult).reason.code as string);
+    expect(codes.filter((code) => code === 'wrongPassphrase')).toHaveLength(5);
+    await expect(
+      thief.ask('signIn', { name: 'Ana', passphrase: 'Kraken Soup' }),
+    ).rejects.toMatchObject({ code: 'tooManyTries' });
   });
 
   it('the newest page of a profile wins and the other is told', async () => {
@@ -263,13 +270,13 @@ describe('playing', () => {
 });
 
 describe('phones that come and go', () => {
-  it('a new phone reclaims the seat with name and PIN', async () => {
+  it('a new phone reclaims the seat by name', async () => {
     const [, ben] = await table(2, 1);
     const hand = ben!.room!.view!.hand;
     const { code } = ben!.room!;
     ben!.drop();
     const fresh = await Phone.open(server.port);
-    const { me } = await fresh.ask('signIn', { name: 'ben', pin: '1234' });
+    const { me } = await fresh.ask('signIn', { name: 'ben' });
     expect(me.name).toBe('Ben');
     const { games } = await fresh.ask('home', {});
     expect(games).toEqual([{ code, round: 1, crew: ['Ana', 'Ben', 'Finch'] }]);

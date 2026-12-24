@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { checkPin, hashPin, hashToken, Limiter, newToken, sameText } from './auth';
+import { hashToken, Limiter, newToken, sameText } from './auth';
 import { newCode } from './codes';
 import { buildLeaderboard } from './leaderboard';
 import {
@@ -15,7 +15,7 @@ import {
 } from './protocol';
 import { Refused, Room, type RoomWorld, type Viewer } from './room';
 import { parseMessage } from './schema';
-import { nameKey, type Store, type StoredProfile } from './store';
+import type { Store } from './store';
 import { TIMINGS, type Timings } from './timings';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -33,7 +33,6 @@ export interface HubOptions {
 export class Connection implements Viewer {
   profile: Profile | null = null;
   tokenHash = '';
-  trusted = false;
   room: Room | null = null;
 
   constructor(
@@ -47,10 +46,9 @@ export class Hub {
   readonly rooms = new Map<string, Room>();
   /** The one page that counts for each person: the newest. */
   private readonly pages = new Map<string, Connection>();
-  private readonly pinTries = new Limiter(5);
   private readonly codeTries = new Limiter(10);
   private readonly passphraseTries = new Limiter(5);
-  private readonly profiles = new Map<string, StoredProfile>();
+  private readonly profiles = new Map<string, Profile>();
   private readonly world: RoomWorld;
   private readonly sweeper: NodeJS.Timeout;
 
@@ -84,7 +82,7 @@ export class Hub {
     }
   }
 
-  private profileById(id: string): StoredProfile {
+  private profileById(id: string): Profile {
     const known = this.profiles.get(id) ?? this.options.store.profile(id);
     if (!known) throw new Error(`No profile ${id}`);
     this.profiles.set(id, known);
@@ -151,8 +149,8 @@ export class Hub {
           return null;
         }
         const tokenHash = message.token ? hashToken(message.token) : '';
-        const session = tokenHash ? this.options.store.session(tokenHash) : null;
-        if (session) this.settle(page, session.profileId, tokenHash, session.trusted);
+        const owner = tokenHash ? this.options.store.session(tokenHash) : null;
+        if (owner) this.settle(page, owner, tokenHash);
         return {
           ...this.home(page.profile),
           me: page.profile,
@@ -163,7 +161,7 @@ export class Hub {
       case 'signUp':
         return this.signUp(page, message);
       case 'signIn':
-        return this.signIn(page, message.name, message.pin);
+        return this.signIn(page, message);
       case 'home':
         return this.home(page.profile);
       case 'leaderboard':
@@ -183,7 +181,6 @@ export class Hub {
         page.profile = null;
         return null;
       case 'createRoom':
-        this.checkPassphrase(page, message.passphrase);
         this.createRoom(page, me, message.vsBots);
         return null;
       case 'joinRoom':
@@ -243,7 +240,7 @@ export class Hub {
   // --- Who you are
 
   /** Ties a page to a person. An older page of the same person is told, and stops. */
-  private settle(page: Connection, profileId: string, tokenHash: string, trusted: boolean): void {
+  private settle(page: Connection, profileId: string, tokenHash: string): void {
     if (page.profile && page.profile.id !== profileId) this.gone(page);
     const { id, name, avatar } = this.profileById(profileId);
     const older = this.pages.get(id);
@@ -254,62 +251,47 @@ export class Hub {
     }
     page.profile = { id, name, avatar };
     page.tokenHash = tokenHash;
-    page.trusted = trusted;
     this.pages.set(id, page);
   }
 
-  private openSession(page: Connection, profileId: string, trusted: boolean) {
+  private openSession(page: Connection, profileId: string) {
     const token = newToken();
     const tokenHash = hashToken(token);
-    this.options.store.addSession(tokenHash, profileId, trusted);
-    this.settle(page, profileId, tokenHash, trusted);
+    this.options.store.addSession(tokenHash, profileId);
+    this.settle(page, profileId, tokenHash);
     return { token, me: page.profile! };
   }
 
-  private async signUp(page: Connection, ask: Requests['signUp']['ask']) {
+  private signUp(page: Connection, ask: Requests['signUp']['ask']) {
     const name = ask.name.normalize('NFC').trim().replace(/\s+/g, ' ');
     const length = [...name].length;
     if (length < NAME_MIN || length > NAME_MAX || /\p{C}/u.test(name))
       throw new Refused('invalid', `A name has ${NAME_MIN} to ${NAME_MAX} characters.`);
     this.checkPassphrase(page, ask.passphrase);
-    const taken = () => {
-      if (this.options.store.profileByName(name))
-        throw new Refused('nameTaken', `There's already a ${name} in the crew. Is that you?`);
-    };
-    taken();
-    const pinHash = await hashPin(ask.pin);
-    taken(); // Hashing takes a moment; someone may have been quicker.
-    const profile = { id: randomUUID(), name, avatar: ask.avatar, pinHash };
+    if (this.options.store.profileByName(name))
+      throw new Refused('nameTaken', `There's already a ${name} in the crew. Is that you?`);
+    const profile = { id: randomUUID(), name, avatar: ask.avatar };
     this.options.store.addProfile(profile);
-    return this.openSession(page, profile.id, true);
+    return this.openSession(page, profile.id);
   }
 
-  private async signIn(page: Connection, name: string, pin: string) {
-    const key = nameKey(name.trim());
-    const wait = this.pinTries.blocked(key);
-    if (wait)
-      throw new Refused('tooManyTries', `Too many wrong PINs. Try again in ${wait} seconds.`);
-    const profile = this.options.store.profileByName(name.trim());
+  private signIn(page: Connection, ask: Requests['signIn']['ask']) {
+    this.checkPassphrase(page, ask.passphrase);
+    const profile = this.options.store.profileByName(ask.name.trim());
     if (!profile) throw new Refused('noSuchName', 'Nobody in the crew has that name.');
-    this.pinTries.spend(key);
-    if (!(await checkPin(pin, profile.pinHash)))
-      throw new Refused('wrongPin', "That's not the right PIN.");
-    this.pinTries.forgive(key);
-    return this.openSession(page, profile.id, false);
+    return this.openSession(page, profile.id);
   }
 
-  /** Online only: a stranger with the address can't open rooms or make profiles. */
+  /** Online only: without it a stranger with the address could play as one of the family. */
   private checkPassphrase(page: Connection, given: string | undefined): void {
     const { passphrase } = this.options;
-    if (passphrase === undefined || page.trusted) return;
+    if (passphrase === undefined) return;
     const wait = this.passphraseTries.blocked(page.address);
     if (wait) throw new Refused('tooManyTries', `Too many tries. Wait ${wait} seconds.`);
-    if (given === undefined || !sameText(given.trim().toLowerCase(), passphrase.toLowerCase())) {
-      if (given !== undefined) this.passphraseTries.spend(page.address);
-      throw new Refused('wrongPassphrase', 'Please enter the family passphrase.');
-    }
-    page.trusted = true;
-    if (page.tokenHash) this.options.store.trustSession(page.tokenHash);
+    if (given !== undefined && sameText(given.trim().toLowerCase(), passphrase.toLowerCase()))
+      return;
+    if (given !== undefined) this.passphraseTries.spend(page.address);
+    throw new Refused('wrongPassphrase', 'Please enter the family passphrase.');
   }
 
   // --- Rooms

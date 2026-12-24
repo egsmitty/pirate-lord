@@ -111,25 +111,18 @@ export class Phone {
     return this.page.getByRole('button', { name });
   }
 
-  private async typePin(pin: string): Promise<void> {
-    for (const digit of pin)
-      await this.page.locator('.keys').getByText(digit, { exact: true }).tap();
-  }
-
-  async signUp(pin = '1357'): Promise<this> {
+  async signUp(): Promise<this> {
     const { page } = this;
     await expect(page.locator('.signin')).toBeVisible();
     if (await this.button('I’m new here').isVisible()) await this.button('I’m new here').tap();
     await page.getByLabel('Your name').fill(this.name);
-    await this.button('Next: choose a PIN').tap();
-    await this.typePin(pin);
+    await this.button('Climb aboard').tap();
     await expect(page.locator('.signin')).toBeHidden();
     return this;
   }
 
-  async signIn(pin = '1357'): Promise<this> {
+  async signIn(): Promise<this> {
     await this.page.locator('.names').getByText(this.name, { exact: true }).tap();
-    await this.typePin(pin);
     await expect(this.page.locator('.home')).toBeVisible();
     return this;
   }

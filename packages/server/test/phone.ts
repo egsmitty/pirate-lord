@@ -39,9 +39,9 @@ export class Phone {
     return phone;
   }
 
-  static async join(port: number, name: string, pin = '1234'): Promise<Phone> {
+  static async join(port: number, name: string): Promise<Phone> {
     const phone = await Phone.open(port);
-    phone.token = (await phone.ask('signUp', { name, avatar: 'crab', pin })).token;
+    phone.token = (await phone.ask('signUp', { name, avatar: 'crab' })).token;
     return phone;
   }
 

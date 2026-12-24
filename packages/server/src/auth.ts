@@ -1,22 +1,4 @@
-import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
-
-/** PINs are kept only as salted scrypt hashes, which are slow on purpose. */
-const COST = { N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
-
-const derive = (pin: string, salt: Buffer): Promise<Buffer> =>
-  new Promise((resolve, reject) =>
-    scrypt(pin, salt, 32, COST, (error, key) => (error ? reject(error) : resolve(key))),
-  );
-
-export async function hashPin(pin: string): Promise<string> {
-  const salt = randomBytes(16);
-  return `${salt.toString('hex')}:${(await derive(pin, salt)).toString('hex')}`;
-}
-
-export async function checkPin(pin: string, stored: string): Promise<boolean> {
-  const [salt, key] = stored.split(':').map((part) => Buffer.from(part, 'hex'));
-  return timingSafeEqual(await derive(pin, salt!), key!);
-}
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
 /** The phone keeps the token; the server keeps only its hash. */
 export const newToken = (): string => randomBytes(32).toString('hex');

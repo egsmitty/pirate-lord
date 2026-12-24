@@ -1,5 +1,5 @@
 /** Small things the phone remembers. Private browsing can refuse storage, so nothing may depend on it. */
-export type Saved = 'token' | 'room' | 'banter' | 'hintSeen';
+export type Saved = 'token' | 'passphrase' | 'room' | 'banter' | 'hintSeen';
 
 export function load(key: Saved): string | null {
   try {
@@ -14,6 +14,6 @@ export function save(key: Saved, value: string | null): void {
     if (value === null) localStorage.removeItem(`pirate-lord.${key}`);
     else localStorage.setItem(`pirate-lord.${key}`, value);
   } catch {
-    // Signing in by name and PIN still works.
+    // Tapping your name again still works.
   }
 }

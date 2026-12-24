@@ -19,9 +19,7 @@ const seatResult = z.object({
 const exported = z.object({
   app: z.literal('pirate-lord'),
   version: z.literal(VERSION),
-  profiles: z.array(
-    z.object({ id: z.string(), name: z.string(), avatar: z.enum(AVATARS), pinHash: z.string() }),
-  ),
+  profiles: z.array(z.object({ id: z.string(), name: z.string(), avatar: z.enum(AVATARS) })),
   games: z.array(
     z.object({
       id: z.string(),
@@ -56,7 +54,7 @@ export const parseExport = (text: string): Exported => exported.parse(JSON.parse
 export interface ImportPlan {
   /** Names found on both sides: their games are added to the person already here. */
   matches: { incoming: string; here: string }[];
-  /** People who will be created, with the PIN they had. */
+  /** People who will be created. */
   added: string[];
   newGames: number;
   knownGames: number;

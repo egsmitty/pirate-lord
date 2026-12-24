@@ -12,10 +12,10 @@ if (!file) {
 const data = parseExport(readFileSync(file, 'utf8'));
 const store = new Store(databaseFile());
 const plan = planImport(store, data);
-console.log('People matched by name (their games are joined, the PIN here stays):');
+console.log('People matched by name (their games are joined):');
 for (const { incoming, here } of plan.matches) console.log(`  ${incoming}  ->  ${here}`);
 if (!plan.matches.length) console.log('  none');
-console.log(`New people (they keep their PIN): ${plan.added.join(', ') || 'none'}`);
+console.log(`New people: ${plan.added.join(', ') || 'none'}`);
 console.log(`Games: ${plan.newGames} new, ${plan.knownGames} already here`);
 if (yes === '--yes') {
   runImport(store, data);

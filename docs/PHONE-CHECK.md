@@ -7,7 +7,7 @@ real phone can show. Best with one iPhone (Safari) and one Android (Chrome), bot
 
 - [ ] `npm run lan` on the computer. Windows asks about the firewall the first time: allow _private_ networks.
 - [ ] Both phones: scan the QR code with the camera. The game opens, nothing to install.
-- [ ] Make a profile on each. Type the PIN: no keyboard should pop up over it.
+- [ ] Make a profile on each.
 
 **Lobby (1 min)**
 
@@ -33,7 +33,7 @@ real phone can show. Best with one iPhone (Safari) and one Android (Chrome), bot
 
 - [ ] Close the browser tab on one phone. Open the address again: it comes straight back to the table.
 - [ ] iPhone: Share, Add to Home Screen, open it from the icon. It asks who you are (its storage is
-      separate): name, PIN, Continue, same seat. The bars of the browser are gone.
+      separate): name, Continue, same seat. The bars of the browser are gone.
 - [ ] Turn Wi-Fi off for 10 seconds during bidding. "Reconnecting…" appears and goes away by itself.
 
 **The computer (1 min)**

@@ -21,12 +21,13 @@ import type {
   GameMove,
   LobbyChange,
   Moment,
+  Profile,
   RoomEvent,
   RoomSnapshot,
   SeatInfo,
   ServerMessage,
 } from './protocol';
-import type { FinishedSeat, RoomRecord, Seat, Store, StoredProfile } from './store';
+import type { FinishedSeat, RoomRecord, Seat, Store } from './store';
 import type { Timings } from './timings';
 
 /** Something the player should be told, in words they can act on. */
@@ -48,7 +49,7 @@ export interface Viewer {
 export interface RoomWorld {
   store: Store;
   timings: Timings;
-  profile(id: string): StoredProfile;
+  profile(id: string): Profile;
   /** The room is gone; forget it. */
   closed(room: Room): void;
 }

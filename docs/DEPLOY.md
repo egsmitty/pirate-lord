@@ -72,7 +72,6 @@ a browser first to wake it. Then:
 ```
 cd /app
 export NODE_ENV=production DATA_DIR=/data
-node packages/server/dist/reset-pin.js Grandma Jo      # a new PIN; signs that person's devices out
 node packages/server/dist/export.js /data/export.json  # everything, for a backup or a move
 ```
 
@@ -82,7 +81,7 @@ node packages/server/dist/export.js /data/export.json  # everything, for a backu
 fly ssh sftp get /data/export.json
 ```
 
-The file holds PIN hashes, and a 4-digit PIN is easy to work out from one. **Keep it private**, and
+It holds everyone's names and results, so keep it private and
 delete the copy on the server: `fly ssh console -C "rm /data/export.json"`.
 
 ## Moving games between home and online

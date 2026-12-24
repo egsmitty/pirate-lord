@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type {
+  AvatarId,
   GameMove,
   Home,
   Profile,
@@ -177,7 +178,19 @@ class App {
     return this.net.ask(type, ask);
   }
 
-  async enter(answer: Promise<{ token: string; me: Profile }>): Promise<void> {
+  /** Online, the family passphrase is typed once on each phone, which then remembers it. */
+  async signIn(name: string, typed?: string): Promise<void> {
+    const passphrase = typed ?? load('passphrase');
+    await this.enter(this.net.ask('signIn', { name, ...(passphrase && { passphrase }) }));
+    if (typed) save('passphrase', typed);
+  }
+
+  async signUp(name: string, avatar: AvatarId, typed: string): Promise<void> {
+    await this.enter(this.net.ask('signUp', { name, avatar, ...(typed && { passphrase: typed }) }));
+    if (typed) save('passphrase', typed);
+  }
+
+  private async enter(answer: Promise<{ token: string; me: Profile }>): Promise<void> {
     const { token, me } = await answer;
     save('token', token);
     this.set({ me });
@@ -203,8 +216,8 @@ class App {
     }
   }
 
-  async createRoom(vsBots: boolean, passphrase?: string): Promise<void> {
-    await this.net.ask('createRoom', { vsBots, ...(passphrase && { passphrase }) });
+  async createRoom(vsBots: boolean): Promise<void> {
+    await this.net.ask('createRoom', { vsBots });
     this.rememberTable();
   }
 

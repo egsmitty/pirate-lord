@@ -45,19 +45,15 @@ export interface FinishedGame {
   rounds: readonly RoundResult[];
 }
 
-export interface StoredProfile extends Profile {
-  pinHash: string;
-}
-
 export const nameKey = (name: string): string => name.normalize('NFC').toLocaleLowerCase('en');
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS profiles (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE,
-    avatar TEXT NOT NULL, pin_hash TEXT NOT NULL, created INTEGER NOT NULL);
+    avatar TEXT NOT NULL, created INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY, profile_id TEXT NOT NULL REFERENCES profiles(id),
-    trusted INTEGER NOT NULL, created INTEGER NOT NULL);
+    created INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS rooms (
     code TEXT PRIMARY KEY, data TEXT NOT NULL, updated INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS games (
@@ -73,14 +69,12 @@ interface ProfileRow {
   id: string;
   name: string;
   avatar: AvatarId;
-  pin_hash: string;
 }
 
-const toProfile = (row: ProfileRow): StoredProfile => ({
+const toProfile = (row: ProfileRow): Profile => ({
   id: row.id,
   name: row.name,
   avatar: row.avatar,
-  pinHash: row.pin_hash,
 });
 
 /** All reading and writing of the SQLite file. Calls are synchronous: once one returns, it's saved. */
@@ -91,6 +85,17 @@ export class Store {
     this.db = new Database(file);
     this.db.pragma('journal_mode = WAL');
     this.db.exec(SCHEMA);
+    this.dropPins();
+  }
+
+  /** Files from when signing in took a PIN still have its columns. */
+  private dropPins(): void {
+    const columns = this.db.pragma('table_info(profiles)') as { name: string }[];
+    if (!columns.some(({ name }) => name === 'pin_hash')) return;
+    this.together(() => {
+      this.db.exec('ALTER TABLE profiles DROP COLUMN pin_hash');
+      this.db.exec('ALTER TABLE sessions DROP COLUMN trusted');
+    });
   }
 
   close(): void {
@@ -104,57 +109,37 @@ export class Store {
 
   // --- Profiles and sessions
 
-  profiles(): StoredProfile[] {
+  profiles(): Profile[] {
     const rows = this.db.prepare('SELECT * FROM profiles ORDER BY name_key').all() as ProfileRow[];
     return rows.map(toProfile);
   }
 
-  profileByName(name: string): StoredProfile | null {
+  profileByName(name: string): Profile | null {
     const row = this.db.prepare('SELECT * FROM profiles WHERE name_key = ?').get(nameKey(name));
     return row ? toProfile(row as ProfileRow) : null;
   }
 
-  profile(id: string): StoredProfile | null {
+  profile(id: string): Profile | null {
     const row = this.db.prepare('SELECT * FROM profiles WHERE id = ?').get(id);
     return row ? toProfile(row as ProfileRow) : null;
   }
 
-  addProfile(profile: StoredProfile): void {
+  addProfile(profile: Profile): void {
     this.db
-      .prepare('INSERT INTO profiles VALUES (?, ?, ?, ?, ?, ?)')
-      .run(
-        profile.id,
-        profile.name,
-        nameKey(profile.name),
-        profile.avatar,
-        profile.pinHash,
-        Date.now(),
-      );
+      .prepare('INSERT INTO profiles VALUES (?, ?, ?, ?, ?)')
+      .run(profile.id, profile.name, nameKey(profile.name), profile.avatar, Date.now());
   }
 
-  /** A new PIN also signs every device out. */
-  setPin(profileId: string, pinHash: string): void {
-    this.together(() => {
-      this.db.prepare('UPDATE profiles SET pin_hash = ? WHERE id = ?').run(pinHash, profileId);
-      this.db.prepare('DELETE FROM sessions WHERE profile_id = ?').run(profileId);
-    });
+  addSession(tokenHash: string, profileId: string): void {
+    this.db.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run(tokenHash, profileId, Date.now());
   }
 
-  addSession(tokenHash: string, profileId: string, trusted: boolean): void {
-    this.db
-      .prepare('INSERT INTO sessions VALUES (?, ?, ?, ?)')
-      .run(tokenHash, profileId, trusted ? 1 : 0, Date.now());
-  }
-
-  /** `trusted` means the family passphrase was given on this device. */
-  session(tokenHash: string): { profileId: string; trusted: boolean } | null {
-    const row = this.db.prepare('SELECT * FROM sessions WHERE token_hash = ?').get(tokenHash) as
-      { profile_id: string; trusted: number } | undefined;
-    return row ? { profileId: row.profile_id, trusted: row.trusted === 1 } : null;
-  }
-
-  trustSession(tokenHash: string): void {
-    this.db.prepare('UPDATE sessions SET trusted = 1 WHERE token_hash = ?').run(tokenHash);
+  /** Whose phone this is, or null. */
+  session(tokenHash: string): string | null {
+    const row = this.db
+      .prepare('SELECT profile_id FROM sessions WHERE token_hash = ?')
+      .get(tokenHash) as { profile_id: string } | undefined;
+    return row?.profile_id ?? null;
   }
 
   dropSession(tokenHash: string): void {

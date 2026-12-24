@@ -5,7 +5,7 @@ import type { CharacterId, Level } from '@pirate/bots/characters';
  * What the phones and the server say to each other, as JSON over one WebSocket.
  * Raise PROTOCOL when a message changes shape: older pages then reload themselves.
  */
-export const PROTOCOL = 3;
+export const PROTOCOL = 4;
 
 export const AVATARS = [
   'parrot',
@@ -85,7 +85,7 @@ export interface Welcome extends Home {
   me: Profile | null;
   /** The address to share when the page itself was opened as localhost. */
   shareUrl: string | null;
-  /** This server asks for the family passphrase before a new profile or room. */
+  /** This server asks for the family passphrase before anyone signs in on a new phone. */
   passphrase: boolean;
 }
 
@@ -110,13 +110,14 @@ export type LobbyChange =
 export interface Requests {
   hello: { ask: { protocol: number; token?: string }; answer: Welcome };
   signUp: {
-    ask: { name: string; avatar: AvatarId; pin: string; passphrase?: string };
+    ask: { name: string; avatar: AvatarId; passphrase?: string };
     answer: { token: string; me: Profile };
   };
-  signIn: { ask: { name: string; pin: string }; answer: { token: string; me: Profile } };
+  /** Naming yourself is enough: this is a family. Online it takes the family passphrase too. */
+  signIn: { ask: { name: string; passphrase?: string }; answer: { token: string; me: Profile } };
   signOut: { ask: object; answer: null };
   home: { ask: object; answer: Home };
-  createRoom: { ask: { vsBots: boolean; passphrase?: string }; answer: null };
+  createRoom: { ask: { vsBots: boolean }; answer: null };
   /**
    * `here` is false for a page that reconnects while its phone is locked. `back` asks only for a
    * seat this person already has: someone taken off the table must not be seated again by that.
@@ -140,7 +141,6 @@ export type ClientMessage = {
 }[RequestType];
 
 export type ErrorCode =
-  | 'wrongPin'
   | 'tooManyTries'
   | 'nameTaken'
   | 'noSuchName'
