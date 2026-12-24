@@ -72,6 +72,8 @@ export async function startServer(options: ServerOptions) {
   }, HEARTBEAT);
 
   await new Promise<void>((resolve, reject) => {
+    // The socket server repeats errors of the web server, and an unheard one ends the process.
+    sockets.once('error', reject);
     http.once('error', reject);
     http.listen(options.port, options.host ?? '0.0.0.0', resolve);
   });

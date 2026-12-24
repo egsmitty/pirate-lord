@@ -1,3 +1,4 @@
+/* global innerWidth, innerHeight */
 // Photographs every screen at every size in SPEC.md, and checks that nothing sticks out.
 //   npm run screens                 everything
 //   npm run screens -- play8,ghost 360x550,667x320
