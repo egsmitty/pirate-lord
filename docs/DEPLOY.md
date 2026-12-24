@@ -27,7 +27,7 @@ ever stops in the middle of an evening, set `min_machines_running = 1` in `fly.t
 You make the account; everything else is commands in this folder.
 
 1. Sign up at <https://fly.io> and install the tool, in PowerShell:
-   `pwsh -Command "iwr https://fly.io/install.ps1 -useb | iex"`. Open a new window, then `fly auth login`.
+   `powershell -Command "iwr https://fly.io/install.ps1 -useb | iex"`. Open a new window, then `fly auth login`.
 2. Pick a name nobody has, for example `smith-pirates`. The address becomes
    `https://smith-pirates.fly.dev`. Create the app:
 
