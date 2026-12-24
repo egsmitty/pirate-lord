@@ -382,7 +382,7 @@ describe('privacy on the wire', () => {
     await autoplay(phones, (phone) => (phone.room?.view?.round ?? 0) >= 7 || isOver(phone));
     const { seed } = store.game(gameId!)!;
     const allowed = new Set([
-      ...['me', 'seats', 'phase', 'round', 'dealt', 'dealer', 'starter', 'leader', 'turn'],
+      ...['me', 'seats', 'phase', 'round', 'dealt', 'dealer', 'starter', 'leader', 'order', 'turn'],
       ...['hand', 'legal', 'blocked', 'bids', 'hasBid', 'took', 'totals', 'trick', 'led'],
       ...['winning', 'tricks', 'results'],
     ]);

@@ -4,6 +4,7 @@ import {
   hasGhost,
   starterOf,
   totals,
+  trickOrder,
   tricksTaken,
   turnOf,
   type FinishedTrick,
@@ -28,6 +29,8 @@ export interface PlayerView {
   readonly dealer: number;
   readonly starter: number;
   readonly leader: number;
+  /** Everyone in the order they play this trick, the Ghost included. */
+  readonly order: readonly number[];
   readonly turn: number | null;
   readonly hand: readonly Card[];
   /** The cards I may play right now; empty when it isn't my turn. */
@@ -64,6 +67,7 @@ export function viewFor(state: GameState, me: number): PlayerView {
     dealer: state.dealer,
     starter: starterOf(state),
     leader: state.leader,
+    order: trickOrder(state),
     turn,
     hand,
     legal: turn === me ? allowed : [],

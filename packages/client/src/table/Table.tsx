@@ -1,0 +1,296 @@
+import { useCallback, useEffect, useState } from 'react';
+import { hasGhost, info, type Card, type Declared } from '@pirate/engine';
+import type { GameMove, RoomSnapshot } from '@pirate/server/protocol';
+import { buzz, useSize } from '../app/device';
+import { plural, suitName, total } from '../app/words';
+import { Button, Confirm, Sheet } from '../app/ui';
+import { HowTo } from '../screens/HowTo';
+import { RuleCard } from '../screens/Rules';
+import { BidPanel } from './BidPanel';
+import { Hand } from './Hand';
+import { Opponents } from './Opponents';
+import { Podium, RoundCard, ScoreSheet } from './Scores';
+import { LastTrick, Trick } from './Trick';
+
+/** What the table can ask for. The real app talks to the server; the dev scenes do nothing. */
+export interface TableActions {
+  act(move: GameMove): Promise<boolean>;
+  hurry(): void;
+  note(text: string): void;
+  leave(): void;
+  endGame(): void;
+  playAgain(): void;
+  handOver(seat: number): void;
+  setBanter(on: boolean): void;
+}
+
+type Open = null | 'rules' | 'scores' | 'last' | 'menu' | 'howto' | 'end';
+
+export function Table({
+  room,
+  actions,
+  banter,
+  start = null,
+}: {
+  room: RoomSnapshot;
+  actions: TableActions;
+  banter: boolean;
+  /** Dev scenes can start with a panel open. */
+  start?: Open;
+}) {
+  const view = room.view!;
+  const [ref, screen] = useSize<HTMLDivElement>();
+  const landscape = screen.width > screen.height;
+  const [open, setOpen] = useState<Open>(start);
+  const [lifted, setLifted] = useState<Card | null>(null);
+  /** The card on its way to the server: it leaves the hand at once. */
+  const [sent, setSent] = useState<{ card: Card; seq: number } | null>(null);
+  const close = useCallback(() => setOpen(null), []);
+
+  const last = view.tricks.at(-1);
+  const leadsNext = view.phase === 'trickEnd' && last?.winner === view.me && view.hand.length > 0;
+  const waitingForMe = view.phase === 'playing' && view.turn === view.me;
+  const flying = sent !== null && view.hand.includes(sent.card) && room.seq <= sent.seq;
+  const active = (waitingForMe || leadsNext) && !flying;
+  const hand = flying ? view.hand.filter((card) => card !== sent.card) : view.hand;
+
+  const played = view.trick.some((play) => play.seat === view.me);
+
+  const turnKey = waitingForMe ? `${view.round}-${view.tricks.length}` : '';
+  useEffect(() => {
+    if (turnKey) buzz();
+  }, [turnKey]);
+  // A lifted card that has gone, or may no longer be played, goes back down.
+  useEffect(() => {
+    setLifted((card) => (card !== null && view.hand.includes(card) ? card : null));
+  }, [view.hand]);
+
+  const play = async (card: Card, as?: Declared) => {
+    setLifted(null);
+    setSent({ card, seq: room.seq });
+    const taken = await actions.act(as ? { type: 'play', card, as } : { type: 'play', card });
+    if (!taken) setSent(null);
+  };
+
+  const extra = (
+    <>
+      {open === 'rules' && <RuleCard ghost={hasGhost(view.seats)} onClose={close} />}
+      {open === 'scores' && <ScoreSheet room={room} onClose={close} />}
+      {open === 'howto' && <HowTo onClose={close} />}
+      {open === 'last' && last && <LastTrick room={room} trick={last} onClose={close} />}
+      {open === 'menu' && (
+        <Menu room={room} actions={actions} banter={banter} onOpen={setOpen} onClose={close} />
+      )}
+      {open === 'end' && (
+        <Confirm title="End this game?" yes="End it" onYes={actions.endGame} onNo={close}>
+          <p>The game stops for everyone and nothing is recorded.</p>
+        </Confirm>
+      )}
+    </>
+  );
+
+  if (view.phase === 'gameOver')
+    return (
+      <div className="podium-wrap">
+        <Podium
+          room={room}
+          onAgain={actions.playAgain}
+          onHome={actions.leave}
+          onSheet={() => setOpen('scores')}
+        />
+        {extra}
+      </div>
+    );
+
+  const bids = view.bids.reduce<number>((sum, bid) => sum + (bid ?? 0), 0);
+  const revealed = view.phase !== 'bidding' && view.phase !== 'dealing';
+  const mine = view.bids[view.me];
+  const absent = room.seats.findIndex((seat) => seat.canHandOver);
+  return (
+    <div
+      ref={ref}
+      className={`table ${landscape ? 'landscape' : 'upright'} phase-${view.phase}`}
+      onContextMenu={(event) => event.preventDefault()}
+    >
+      <header className="table-bar">
+        <button type="button" className="icon" aria-label="Menu" onClick={() => setOpen('menu')}>
+          <svg viewBox="0 0 24 24" aria-hidden>
+            <path d="M4 6H20M4 12H20M4 18H20" />
+          </svg>
+        </button>
+        <p>
+          <strong>
+            Round {view.round} <span>· {plural(view.dealt, 'card')}</span>
+          </strong>
+          <small>
+            {revealed ? `Bids ${bids} for ${plural(view.dealt, 'trick')}` : 'Bids are secret'}
+          </small>
+        </p>
+        {last && view.phase !== 'trickEnd' && (
+          <button type="button" className="last" onClick={() => setOpen('last')}>
+            Last trick
+          </button>
+        )}
+        <button type="button" onClick={() => setOpen('rules')}>
+          Rules
+        </button>
+        <button type="button" onClick={() => setOpen('scores')}>
+          Scores
+        </button>
+      </header>
+
+      <Opponents room={room} landscape={landscape} banter={banter} />
+
+      <div className="middle" onClick={view.phase === 'trickEnd' ? actions.hurry : undefined}>
+        {view.phase === 'bidding' ? (
+          <BidPanel
+            key={view.round}
+            room={room}
+            onBid={(bid) => void actions.act({ type: 'bid', bid })}
+          />
+        ) : (
+          <Trick room={room} />
+        )}
+        {absent >= 0 && room.host === room.me && (
+          <button type="button" className="hand-over" onClick={() => actions.handOver(absent)}>
+            {room.seats[absent]!.name} is away. <b>Let a First Mate play</b>
+          </button>
+        )}
+      </div>
+
+      <TurnStrip
+        active={waitingForMe && !flying}
+        text={
+          leadsNext
+            ? 'You lead the next trick'
+            : lifted !== null && active
+              ? info(lifted).kind === 'tigress'
+                ? 'Pirate or Escape?'
+                : 'Tap again or swipe up to play'
+              : view.led
+                ? `Your turn: ${view.blocked.length ? `follow ${suitName(view.led)}` : 'play any card'}`
+                : view.trick.length
+                  ? 'Your turn: play any card'
+                  : 'Your turn: you lead'
+        }
+        idle={leadsNext}
+        bid={mine ?? null}
+        took={view.took[view.me] ?? 0}
+        score={view.totals[view.me] ?? 0}
+        bidding={!revealed}
+      />
+
+      <Hand
+        cards={hand}
+        blocked={leadsNext || played ? [] : view.blocked}
+        active={active}
+        screen={screen}
+        landscape={landscape}
+        dealKey={`${room.gameId}-${view.round}`}
+        lifted={lifted}
+        onLift={setLifted}
+        onPlay={(card, as) => void play(card, as)}
+        onBlocked={() => {
+          setLifted(null);
+          if (view.led) actions.note(`You must follow ${suitName(view.led)}`);
+        }}
+      />
+
+      {view.phase === 'roundEnd' && (
+        <RoundCard
+          room={room}
+          onNext={() => void actions.act({ type: 'next' })}
+          onSheet={() => setOpen('scores')}
+        />
+      )}
+      {extra}
+    </div>
+  );
+}
+
+/** My own numbers, or the brass banner that says it's my turn. */
+function TurnStrip({
+  active,
+  idle,
+  text,
+  bid,
+  took,
+  score,
+  bidding,
+}: {
+  active: boolean;
+  idle: boolean;
+  text: string;
+  bid: number | null;
+  took: number;
+  score: number;
+  bidding: boolean;
+}) {
+  return (
+    <p className={`strip-me ${active || idle ? 'on' : ''}`} role="status">
+      {active || idle ? (
+        <strong>{text}</strong>
+      ) : (
+        !bidding && (
+          <span>
+            Your bid <b>{bid}</b>
+          </span>
+        )
+      )}
+      {!bidding && (
+        <span>
+          Tricks{' '}
+          <b>
+            {took}
+            {(active || idle) && `/${bid}`}
+          </b>
+        </span>
+      )}
+      {!active && !idle && (
+        <span>
+          Score <b>{total(score)}</b>
+        </span>
+      )}
+    </p>
+  );
+}
+
+function Menu({
+  room,
+  actions,
+  banter,
+  onOpen,
+  onClose,
+}: {
+  room: RoomSnapshot;
+  actions: TableActions;
+  banter: boolean;
+  onOpen: (open: Open) => void;
+  onClose: () => void;
+}) {
+  const host = room.host === room.me;
+  return (
+    <Sheet title={`Table ${room.code}`} onClose={onClose} className="small table-menu">
+      <button
+        type="button"
+        className="toggle"
+        role="switch"
+        aria-checked={banter}
+        onClick={() => actions.setBanter(!banter)}
+      >
+        Pirates chatter
+        <i>{banter ? 'On' : 'Off'}</i>
+      </button>
+      <Button onClick={() => onOpen('howto')}>How to play</Button>
+      <Button onClick={actions.leave}>Leave for now</Button>
+      <p className="hint">Your seat stays yours. Come back with Continue.</p>
+      {host ? (
+        <Button kind="danger" onClick={() => onOpen('end')}>
+          End the game
+        </Button>
+      ) : (
+        <p className="hint">{room.seats[room.host]?.name} is the host.</p>
+      )}
+    </Sheet>
+  );
+}
