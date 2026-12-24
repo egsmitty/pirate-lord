@@ -29,7 +29,7 @@ const settings: Setting[] = [
     name: key,
     read: () => PLAY[key],
     write: (v: number) => void (PLAY[key] = v),
-    tries: [0, 0.01, 0.03, 0.06, 0.1, 0.15, 0.25, 0.4],
+    tries: [0, 0.03, 0.06, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.65, 0.8],
   })),
 ];
 const start = settings.map((s) => s.read());

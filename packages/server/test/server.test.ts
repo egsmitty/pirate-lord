@@ -1,0 +1,424 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { info } from '@pirate/engine';
+import type { HubOptions } from '../src/hub';
+import type { RoomSnapshot } from '../src/protocol';
+import { startServer } from '../src/server';
+import { Store } from '../src/store';
+import { autoplay, Phone } from './phone';
+
+const FAST = {
+  deal: 1,
+  botMin: 1,
+  botMax: 2,
+  hold: 2,
+  sweep: 1,
+  nextRound: 400,
+  handOver: 150,
+  hostGrace: 80,
+};
+
+let folder: string;
+let store: Store;
+let server: Awaited<ReturnType<typeof startServer>>;
+
+const launch = async (options: Partial<HubOptions> = {}) => {
+  store = new Store(join(folder, 'test.db'));
+  server = await startServer({ store, port: 0, host: '127.0.0.1', timings: FAST, ...options });
+};
+const shutDown = async () => {
+  await server.close();
+  store.close();
+};
+beforeEach(async () => {
+  folder = mkdtempSync(join(tmpdir(), 'pirate-'));
+  await launch();
+});
+afterEach(async () => {
+  await shutDown();
+  rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
+});
+
+const NAMES = ['Ana', 'Ben', 'Cleo', 'Dov'];
+
+/** People at one table, the first being host, with the game started. */
+async function table(people: number, bots = 0): Promise<Phone[]> {
+  const phones = await Promise.all(
+    NAMES.slice(0, people).map((name) => Phone.join(server.port, name)),
+  );
+  await phones[0]!.ask('createRoom', { vsBots: false });
+  const { code } = phones[0]!.room!;
+  for (const phone of phones.slice(1)) await phone.ask('joinRoom', { code });
+  for (const character of (['finch', 'pip', 'ines'] as const).slice(0, bots))
+    await phones[0]!.ask('lobby', { change: { type: 'addBot', character, level: 'deckhand' } });
+  await phones[0]!.ask('start', {});
+  await Promise.all(phones.map((phone) => phone.until((room) => room?.view?.phase === 'bidding')));
+  return phones;
+}
+
+const isOver = (phone: Phone) => phone.room?.view?.phase === 'gameOver';
+const myTurn = (room: RoomSnapshot | null) =>
+  room?.view?.phase === 'playing' && room.view.turn === room.view.me;
+
+describe('signing in', () => {
+  it('names are unique ignoring case, and 2 to 14 characters long', async () => {
+    const ana = await Phone.join(server.port, 'Ana');
+    const other = await Phone.open(server.port);
+    const signUp = (name: string) => other.ask('signUp', { name, avatar: 'cat', pin: '0000' });
+    await expect(signUp('aNA')).rejects.toMatchObject({ code: 'nameTaken' });
+    await expect(signUp('A')).rejects.toMatchObject({ code: 'invalid' });
+    await expect(signUp('A name far too long')).rejects.toMatchObject({ code: 'invalid' });
+    await expect(signUp('José')).resolves.toMatchObject({ me: { name: 'José' } });
+    expect(ana.token).toHaveLength(64);
+  });
+
+  it('after 5 wrong PINs even the right one has to wait', async () => {
+    await Phone.join(server.port, 'Ana', '4321');
+    const thief = await Phone.open(server.port);
+    for (let i = 0; i < 5; i++)
+      await expect(thief.ask('signIn', { name: 'ana', pin: '0000' })).rejects.toMatchObject({
+        code: 'wrongPin',
+      });
+    await expect(thief.ask('signIn', { name: 'Ana', pin: '4321' })).rejects.toMatchObject({
+      code: 'tooManyTries',
+    });
+  });
+
+  it('many wrong PINs at the same moment do not slip past the limit', async () => {
+    await Phone.join(server.port, 'Ana', '4321');
+    const thief = await Phone.open(server.port);
+    const tries = await Promise.allSettled(
+      Array.from({ length: 20 }, () => thief.ask('signIn', { name: 'Ana', pin: '0000' })),
+    );
+    const codes = tries.map((t) => (t as PromiseRejectedResult).reason.code as string);
+    expect(codes.filter((code) => code === 'wrongPin')).toHaveLength(5);
+  });
+
+  it('PINs and tokens are stored only as hashes', async () => {
+    const ana = await Phone.join(server.port, 'Ana', '4321');
+    const dump = JSON.stringify(store.profiles());
+    expect(dump).not.toContain('4321:');
+    expect(dump).toMatch(/"pinHash":"[0-9a-f]{32}:[0-9a-f]{64}"/);
+    expect(store.session(ana.token)).toBeNull();
+  });
+
+  it('online, a new profile or room needs the family passphrase', async () => {
+    await shutDown();
+    await launch({ passphrase: 'Kraken Soup' });
+    const phone = await Phone.open(server.port);
+    const me = { name: 'Ana', avatar: 'cat', pin: '1111' } as const;
+    await expect(phone.ask('signUp', me)).rejects.toMatchObject({ code: 'wrongPassphrase' });
+    await phone.ask('signUp', { ...me, passphrase: 'kraken soup' });
+    await phone.ask('createRoom', { vsBots: false });
+    const elsewhere = await Phone.open(server.port);
+    await elsewhere.ask('signIn', { name: 'Ana', pin: '1111' });
+    await expect(elsewhere.ask('createRoom', { vsBots: false })).rejects.toMatchObject({
+      code: 'wrongPassphrase',
+    });
+    await elsewhere.ask('createRoom', { vsBots: false, passphrase: 'Kraken Soup' });
+  });
+
+  it('the newest page of a profile wins and the other is told', async () => {
+    const first = await Phone.join(server.port, 'Ana');
+    await first.ask('createRoom', { vsBots: true });
+    const second = await Phone.open(server.port, first.token);
+    await first.until(() => first.messages.some((message) => message.type === 'replaced'));
+    await second.ask('joinRoom', { code: first.room!.code });
+    expect(second.room!.seats[0]).toMatchObject({ name: 'Ana', present: true });
+  });
+
+  it('an old page is told to reload', async () => {
+    const phone = await Phone.open(server.port);
+    await phone.ask('hello', { protocol: -1 });
+    expect(phone.messages).toContainEqual({ type: 'reload' });
+  });
+});
+
+describe('the lobby', () => {
+  it('codes work in any case and wrong guesses are limited', async () => {
+    const ana = await Phone.join(server.port, 'Ana');
+    const ben = await Phone.join(server.port, 'Ben');
+    await ana.ask('createRoom', { vsBots: false });
+    const { code } = ana.room!;
+    expect(code).toMatch(/^[BCDFGHJKMNPQRSTVWXZ]{4}$/);
+    await ben.ask('joinRoom', { code: code.toLowerCase() });
+    expect(ben.room!.seats.map((seat) => seat.name)).toEqual(['Ana', 'Ben']);
+    for (let i = 0; i < 10; i++)
+      await expect(ben.ask('joinRoom', { code: 'AAAA' })).rejects.toMatchObject({
+        code: 'noSuchRoom',
+      });
+    await expect(ben.ask('joinRoom', { code })).rejects.toMatchObject({ code: 'tooManyTries' });
+  });
+
+  it('the host adds, changes, moves and removes; nobody else can', async () => {
+    const ana = await Phone.join(server.port, 'Ana');
+    const ben = await Phone.join(server.port, 'Ben');
+    await ana.ask('createRoom', { vsBots: true });
+    await ben.ask('joinRoom', { code: ana.room!.code });
+    await expect(ben.ask('lobby', { change: { type: 'remove', seat: 1 } })).rejects.toMatchObject({
+      code: 'notAllowed',
+    });
+    await ana.ask('lobby', {
+      change: { type: 'setBot', seat: 1, character: 'vance', level: 'captain' },
+    });
+    await ana.ask('lobby', { change: { type: 'move', seat: 4, to: 0 } });
+    await ana.until((room) => room?.seats[0]?.name === 'Ben');
+    expect(ana.room!.seats[2]).toMatchObject({ character: 'vance', level: 'captain' });
+    expect(ana.room!.host).toBe(1);
+    await ana.ask('lobby', { change: { type: 'remove', seat: 0 } });
+    await ben.until((room) => room === null);
+    expect(ben.messages.at(-1)).toEqual({ type: 'closed', reason: 'removed' });
+  });
+
+  it('a started game cannot be joined by someone new', async () => {
+    const [ana] = await table(2);
+    const eve = await Phone.join(server.port, 'Eve');
+    await expect(eve.ask('joinRoom', { code: ana!.room!.code })).rejects.toMatchObject({
+      code: 'alreadyStarted',
+    });
+  });
+});
+
+describe('playing', () => {
+  it('three people and two bots finish a game, and it reaches the leaderboard', async () => {
+    const phones = await table(3, 2);
+    await autoplay(phones, isOver);
+    const board = await phones[0]!.ask('leaderboard', { humansOnly: false });
+    expect(board.rows.map((row) => row.games)).toEqual([1, 1, 1]);
+    expect((await phones[0]!.ask('leaderboard', { humansOnly: true })).rows).toEqual([]);
+    await phones[1]!.ask('playAgain', {});
+    await phones[2]!.until((room) => room?.view === null);
+    expect(phones[2]!.room!.seats).toHaveLength(5);
+  }, 60_000);
+
+  it('two people and the Ghost finish a game', async () => {
+    const phones = await table(2);
+    await autoplay(phones, isOver);
+    expect(phones[0]!.room!.view!.results).toHaveLength(10);
+  }, 60_000);
+
+  it('bids that arrive at the same moment all count', async () => {
+    const phones = await table(4);
+    const at = phones.map((phone) => phone.at());
+    await Promise.all(phones.map((phone, i) => phone.act({ type: 'bid', bid: i % 2 }, 'x', at[i])));
+    await phones[0]!.until((room) => room?.view?.phase === 'playing');
+    expect(phones[0]!.room!.view!.bids).toEqual([0, 1, 0, 1]);
+  });
+
+  it('a repeated action is ignored; an outdated one gets a fresh snapshot', async () => {
+    const [ana, ben] = await table(2);
+    const early = ana!.at();
+    await ana!.act({ type: 'bid', bid: 1 }, 'tap');
+    await ana!.act({ type: 'bid', bid: 1 }, 'tap');
+    await ben!.act({ type: 'bid', bid: 0 });
+    await ana!.until((room) => room?.view?.phase === 'playing');
+    const { length } = ana!.messages;
+    await expect(ana!.act({ type: 'bid', bid: 0 }, 'late', early)).rejects.toMatchObject({
+      code: 'stale',
+    });
+    await ana!.until(() => ana!.messages.slice(length).some((m) => m.type === 'room'));
+    expect(ana!.room!.view!.bids).toEqual([1, 0]);
+  });
+
+  it('a card out of turn is refused', async () => {
+    const phones = await table(3);
+    await Promise.all(phones.map((phone) => phone.act({ type: 'bid', bid: 0 })));
+    await Promise.all(phones.map((p) => p.until((room) => room?.view?.phase === 'playing')));
+    const waiting = phones.find((phone) => !myTurn(phone.room))!;
+    const card = waiting.room!.view!.hand[0]!;
+    await expect(
+      waiting.act({ type: 'play', card, ...(card === 66 && { as: 'pirate' as const }) }),
+    ).rejects.toMatchObject({ code: 'stale' });
+  });
+
+  it('nonsense messages are refused and do no harm', async () => {
+    const [ana] = await table(2);
+    ana!.raw('not json');
+    ana!.raw('{"type":"act","id":"z"}');
+    ana!.raw(
+      JSON.stringify({ type: 'lobby', id: 'y', change: { type: 'move', seat: -1, to: 99 } }),
+    );
+    await ana!.ask('ping', {});
+    await ana!.act({ type: 'bid', bid: 1 });
+  });
+
+  it('two people tapping "Next round" move on by one round only', async () => {
+    const phones = await table(2);
+    await autoplay(phones, (phone) => phone.room?.view?.phase === 'roundEnd');
+    const at = phones[0]!.at();
+    await Promise.all(phones.map((phone) => phone.act({ type: 'next' }, 'n', at)));
+    await phones[0]!.act({ type: 'next' }, 'again', at);
+    await phones[0]!.until((room) => room?.view?.phase === 'bidding');
+    expect(phones[0]!.room!.view!.round).toBe(2);
+  });
+
+  it('the scorecard moves on by itself', async () => {
+    const phones = await table(2);
+    await autoplay(phones, (phone) => phone.room?.view?.phase === 'roundEnd');
+    await phones[0]!.until((room) => (room?.nextInMs ?? 0) > 0);
+    await phones[0]!.until((room) => room?.view?.round === 2);
+  });
+});
+
+describe('phones that come and go', () => {
+  it('a new phone reclaims the seat with name and PIN', async () => {
+    const [, ben] = await table(2, 1);
+    const hand = ben!.room!.view!.hand;
+    const { code } = ben!.room!;
+    ben!.drop();
+    const fresh = await Phone.open(server.port);
+    const { me } = await fresh.ask('signIn', { name: 'ben', pin: '1234' });
+    expect(me.name).toBe('Ben');
+    const { games } = await fresh.ask('home', {});
+    expect(games).toEqual([{ code, round: 1, crew: ['Ana', 'Ben', 'Finch'] }]);
+    await fresh.ask('joinRoom', { code });
+    expect(fresh.room!.view).toMatchObject({ me: 1, hand });
+  });
+
+  it('a dropped phone is shown as away, and can be handed over and taken back', async () => {
+    const [ana, ben] = await table(2);
+    ben!.drop();
+    await ana!.until((room) => room?.seats[1]?.present === false);
+    await expect(ana!.ask('handOver', { seat: 1 })).rejects.toMatchObject({ code: 'notAllowed' });
+    await ana!.until((room) => room?.seats[1]?.canHandOver === true);
+    await ana!.act({ type: 'bid', bid: 0 });
+    await ana!.ask('handOver', { seat: 1 });
+    await ana!.until((room) => room?.view?.phase === 'playing');
+    expect(ana!.room!.seats[1]).toMatchObject({ standIn: true, name: 'Ben' });
+    const back = await Phone.open(server.port, ben!.token);
+    await back.ask('joinRoom', { code: ana!.room!.code });
+    expect(back.room!.seats[1]).toMatchObject({ standIn: false, present: true });
+  });
+
+  it('when the host leaves, the next person here becomes host', async () => {
+    const [ana, ben, cleo] = await table(3);
+    await ana!.ask('leaveRoom', {});
+    await ben!.until((room) => room?.host === 1);
+    ben!.drop();
+    await cleo!.until((room) => room?.host === 2);
+  });
+
+  it('a host who blinks off for a moment stays host', async () => {
+    const [ana, ben] = await table(2);
+    const { code } = ana!.room!;
+    ana!.drop();
+    const back = await Phone.open(server.port, ana!.token);
+    await back.ask('joinRoom', { code });
+    await new Promise((resolve) => setTimeout(resolve, 2 * FAST.hostGrace));
+    expect(ben!.room!.host).toBe(0);
+  });
+
+  it('with nobody there, nothing advances', async () => {
+    const [ana] = await table(1, 3);
+    await ana!.act({ type: 'bid', bid: 0 });
+    ana!.drop();
+    const room = server.hub.rooms.get(ana!.room!.code)!;
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    const actions = () => store.game(room.record.gameId!)!.actions.length;
+    const before = actions();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(actions()).toBe(before);
+    const back = await Phone.open(server.port, ana!.token);
+    await back.ask('joinRoom', { code: room.code });
+    await back.until(myTurn);
+  });
+
+  it('ending early records nothing', async () => {
+    const [ana, ben] = await table(2);
+    await expect(ben!.ask('endGame', {})).rejects.toMatchObject({ code: 'notAllowed' });
+    await ana!.ask('endGame', {});
+    await ben!.until((room) => room === null);
+    expect(ben!.messages.at(-1)).toEqual({ type: 'closed', reason: 'ended' });
+    expect(store.finished()).toEqual([]);
+    expect(store.rooms()).toEqual([]);
+  });
+
+  it('a game survives a server restart with the same hands, bids and tricks', async () => {
+    const phones = await table(2, 1);
+    const [ana] = phones;
+    await autoplay(phones, () => (ana!.room?.view?.round ?? 0) >= 3 && myTurn(ana!.room));
+    const { code } = ana!.room!;
+    const saved = store.game(ana!.room!.gameId!)!;
+    await shutDown();
+    await launch();
+    const back = await Phone.open(server.port, ana!.token);
+    await back.ask('joinRoom', { code });
+    const again = store.game(back.room!.gameId!)!;
+    expect(again.actions.slice(0, saved.actions.length)).toEqual(saved.actions);
+    expect(back.room!.view).toMatchObject({ round: 3, hand: ana!.room!.view!.hand });
+    const ben = await Phone.open(server.port, phones[1]!.token);
+    await ben.ask('joinRoom', { code });
+    await autoplay([back, ben], isOver);
+  }, 60_000);
+
+  it('the leaderboard survives a restart', async () => {
+    const phones = await table(2);
+    await autoplay(phones, isOver);
+    const before = await phones[0]!.ask('leaderboard', { humansOnly: true });
+    expect(before.rows).toHaveLength(2);
+    await shutDown();
+    await launch();
+    const later = await Phone.open(server.port);
+    expect(await later.ask('leaderboard', { humansOnly: true })).toEqual(before);
+  }, 60_000);
+
+  it('a game untouched for 7 days is dropped and not recorded', async () => {
+    await table(2);
+    const DAY = 24 * 60 * 60 * 1000;
+    server.hub.clearOldRooms(Date.now() + 6 * DAY);
+    expect(server.hub.rooms.size).toBe(1);
+    server.hub.clearOldRooms(Date.now() + 8 * DAY);
+    expect(server.hub.rooms.size).toBe(0);
+    expect(store.finished()).toEqual([]);
+  });
+});
+
+describe('privacy on the wire', () => {
+  it('no message ever holds another hand, the deck, the seed or an unrevealed bid', async () => {
+    const phones = await table(3, 1);
+    const { gameId } = phones[0]!.room!;
+    await autoplay(phones, (phone) => (phone.room?.view?.round ?? 0) >= 7 || isOver(phone));
+    const { seed } = store.game(gameId!)!;
+    const allowed = new Set([
+      ...['me', 'seats', 'phase', 'round', 'dealt', 'dealer', 'starter', 'leader', 'turn'],
+      ...['hand', 'legal', 'blocked', 'bids', 'hasBid', 'took', 'totals', 'trick', 'led'],
+      ...['winning', 'tricks', 'results'],
+    ]);
+    let checked = 0;
+    phones.forEach((phone) => {
+      // What each other phone held in each round, from its own first snapshot of it.
+      for (const text of phone.heard) {
+        expect(text).not.toContain(seed);
+        const message = JSON.parse(text) as { type: string; room?: RoomSnapshot };
+        const view = message.room?.view;
+        if (!view) continue;
+        checked++;
+        expect(Object.keys(view).filter((key) => !allowed.has(key))).toEqual([]);
+        if (view.phase === 'bidding')
+          view.bids.forEach((bid, seat) => {
+            if (seat !== view.me) expect(bid).toBeNull();
+          });
+        const visible = new Set([
+          ...view.hand,
+          ...view.trick.map((play) => play.card),
+          ...view.tricks.flatMap((trick) => trick.plays.map((play) => play.card)),
+        ]);
+        for (const other of phones) {
+          if (other === phone) continue;
+          const theirs = other.messages.flatMap((m) =>
+            m.type === 'room' &&
+            m.room.view?.round === view.round &&
+            m.room.seq === message.room!.seq
+              ? [m.room.view.hand]
+              : [],
+          );
+          for (const card of theirs.flat())
+            expect(visible.has(card), `${info(card).kind} leaked`).toBe(false);
+        }
+      }
+    });
+    expect(checked).toBeGreaterThan(300);
+  }, 60_000);
+});

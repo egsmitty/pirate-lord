@@ -1,5 +1,6 @@
 import type { Tables } from './tables';
-import { BITS, ESCAPE, LED_OPEN, LORD, OUT, PIRATE, Sim, TIGRESS, TIGRESS_AS_ESCAPE } from './sim';
+import type { Sim } from './sim';
+import { BITS, ESCAPE, LED_OPEN, LORD, OUT, PIRATE, TIGRESS, TIGRESS_AS_ESCAPE } from './sim';
 
 /**
  * The First Mate: bids from learned chances and plays the odds card by card. The Captain
@@ -81,16 +82,16 @@ export interface Willing {
   trump: number;
 }
 export const WILLING: { wants: Willing; ducks: Willing } = {
-  wants: { special: 0.6, follow: 0.8, trump: 0.8 },
-  ducks: { special: 0.15, follow: 0.4, trump: 0.25 },
+  wants: { special: 1, follow: 1, trump: 0 },
+  ducks: { special: 0.9, follow: 0.9, trump: 0 },
 };
 
 /** The choices of the play recipe that aren't fixed by the spec. */
 export const PLAY = {
   /** Two chances of winning this close count as equal when ducking. */
-  equal: 0.03,
+  equal: 0.1,
   /** What an Escape is worth keeping when a card must be thrown away. */
-  escapeKeep: 0.02,
+  escapeKeep: 0.4,
 };
 
 // Powers of (1 - f) are needed constantly, so they are looked up. f is rounded to 1/128.

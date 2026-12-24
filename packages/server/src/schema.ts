@@ -1,0 +1,80 @@
+import { CHARACTER_IDS, LEVELS } from '@pirate/bots';
+import { z } from 'zod';
+import { AVATARS, type ClientMessage } from './protocol';
+
+/** Every message from a phone is checked here before anything else looks at it. */
+const id = z.string().min(1).max(64);
+const seat = z.number().int().min(0).max(7);
+const pin = z.string().regex(/^\d{4}$/);
+const passphrase = z.string().max(200).optional();
+const bot = { character: z.enum(CHARACTER_IDS), level: z.enum(LEVELS as ['deckhand']) };
+const plain = <T extends string>(type: T) => z.object({ type: z.literal(type), id });
+
+const message = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('hello'),
+    id,
+    protocol: z.number(),
+    token: z.string().max(200).optional(),
+  }),
+  z.object({
+    type: z.literal('signUp'),
+    id,
+    name: z.string().max(100),
+    avatar: z.enum(AVATARS),
+    pin,
+    passphrase,
+  }),
+  z.object({ type: z.literal('signIn'), id, name: z.string().max(100), pin }),
+  plain('signOut'),
+  plain('home'),
+  z.object({ type: z.literal('createRoom'), id, vsBots: z.boolean(), passphrase }),
+  z.object({ type: z.literal('joinRoom'), id, code: z.string().max(10) }),
+  plain('leaveRoom'),
+  z.object({
+    type: z.literal('lobby'),
+    id,
+    change: z.discriminatedUnion('type', [
+      z.object({ type: z.literal('addBot'), ...bot }),
+      z.object({ type: z.literal('setBot'), seat, ...bot }),
+      z.object({ type: z.literal('remove'), seat }),
+      z.object({ type: z.literal('move'), seat, to: seat }),
+    ]),
+  }),
+  plain('start'),
+  z.object({
+    type: z.literal('act'),
+    id,
+    actionId: id,
+    at: z.object({
+      gameId: id,
+      round: z.number().int(),
+      phase: z.enum(['bidding', 'playing', 'roundEnd']),
+      trick: z.number().int(),
+    }),
+    move: z.discriminatedUnion('type', [
+      z.object({ type: z.literal('bid'), bid: z.number().int().min(0).max(10) }),
+      z.object({
+        type: z.literal('play'),
+        card: z.number().int().min(0).max(67),
+        as: z.enum(['pirate', 'escape']).optional(),
+      }),
+      z.object({ type: z.literal('next') }),
+    ]),
+  }),
+  z.object({ type: z.literal('handOver'), id, seat }),
+  plain('endGame'),
+  plain('playAgain'),
+  z.object({ type: z.literal('leaderboard'), id, humansOnly: z.boolean() }),
+  z.object({ type: z.literal('presence'), id, here: z.boolean() }),
+  plain('ping'),
+]);
+
+export function parseMessage(raw: string): ClientMessage | null {
+  try {
+    const result = message.safeParse(JSON.parse(raw));
+    return result.success ? (result.data as ClientMessage) : null;
+  } catch {
+    return null;
+  }
+}
