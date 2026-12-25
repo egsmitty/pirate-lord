@@ -13,14 +13,16 @@ const PAGES = [
           <MiniCard card={61} label="Pirate" />
           <MiniCard card={3} label="Parrot 4" />
         </div>
-        <p>
-          In round 1 you get one card, in round 2 two, up to round 10. Look at your hand and bid.
-          Everyone’s bids are shown together.
-        </p>
-        <p>
-          Then everybody plays one card at a time. The best card takes the trick, and its owner
-          starts the next.
-        </p>
+        <ul className="points">
+          <li>
+            Round 1: <b>one card</b>. Round 2: two. Up to round 10.
+          </li>
+          <li>Look at your hand and bid. All bids are shown together.</li>
+          <li>
+            Everybody plays one card. The <b>best card</b> takes the trick, and its owner starts the
+            next.
+          </li>
+        </ul>
       </>
     ),
   },
@@ -31,8 +33,8 @@ const PAGES = [
         <SuitsRule />
         <FollowRule />
         <p>
-          The <b>Jolly Roger</b> is trump: any black card beats every Parrot, Map and Chest. Cards
-          you can’t play are dimmed, so you can’t go wrong.
+          Any black <b>Jolly Roger</b> beats every Parrot, Map and Chest. Cards you can’t play are
+          dimmed.
         </p>
       </>
     ),
@@ -93,7 +95,7 @@ export function HowTo({ onClose }: { onClose: () => void }) {
       className="howto"
       footer={
         <>
-          <Button disabled={page === 0} onClick={() => go(page - 1)}>
+          <Button kind="wood" icon="back" disabled={page === 0} onClick={() => go(page - 1)}>
             Back
           </Button>
           <span className="pages" aria-label={`Page ${page + 1} of ${PAGES.length}`}>

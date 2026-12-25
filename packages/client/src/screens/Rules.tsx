@@ -25,28 +25,31 @@ export function SuitsRule() {
 
 export function WinOrder() {
   const steps = [
-    { cards: [[LORD, 'Pirate Lord']], text: 'Pirate Lord' },
+    { cards: [[LORD, 'Pirate Lord']], name: 'Pirate Lord', text: 'Beats everything' },
     {
       cards: [
         [PIRATE, 'Pirate'],
         [TIGRESS, 'Tigress'],
       ],
-      text: 'First Pirate played',
+      name: 'Pirate',
+      text: 'First one played wins',
     },
-    { cards: [[C.jolly + 13, 'Jolly Roger 14']], text: 'Highest Jolly Roger' },
-    { cards: [[C.parrot + 11, 'Parrot 12']], text: 'Highest of the led suit' },
-    { cards: [[ESCAPE, 'Escape']], text: 'Escapes never win' },
+    { cards: [[C.jolly + 13, 'Jolly Roger 14']], name: 'Jolly Roger', text: 'Highest wins' },
+    { cards: [[C.parrot + 11, 'Parrot 12']], name: 'The led suit', text: 'Highest wins' },
+    { cards: [[ESCAPE, 'Escape']], name: 'Escape', text: 'Never wins' },
   ] as const;
   return (
     <ol className="order">
-      {steps.map(({ cards, text }) => (
-        <li key={text}>
+      {steps.map(({ cards, name, text }) => (
+        <li key={name}>
           <span>
             {cards.map(([card, label]) => (
               <MiniCard key={card} card={card} label={label} />
             ))}
           </span>
-          <small>{text}</small>
+          <p>
+            <b>{name}</b> {text}
+          </p>
         </li>
       ))}
     </ol>
@@ -54,10 +57,18 @@ export function WinOrder() {
 }
 
 export const FollowRule = () => (
-  <p>
-    The first number played sets the suit. If you hold that suit, play it, or any special card. If
-    not, play anything. When a Pirate or the Pirate Lord comes first, there is no suit to follow.
-  </p>
+  <ul className="points">
+    <li>
+      The first number played <b>sets the suit</b>.
+    </li>
+    <li>
+      Got that suit? <b>Play it</b>, or any special card.
+    </li>
+    <li>
+      Haven’t got it? <b>Play anything</b>.
+    </li>
+    <li>Pirate or Pirate Lord first? No suit to follow.</li>
+  </ul>
 );
 
 export function ScoringRule() {

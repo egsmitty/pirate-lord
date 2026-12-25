@@ -133,12 +133,7 @@ function NewProfile({
       <h2>Join the crew</h2>
       {error && (
         <p className="error" role="alert">
-          {error}{' '}
-          {known && (
-            <button type="button" className="link" onClick={() => onKnown(name.trim())}>
-              Yes, that’s me
-            </button>
-          )}
+          {error} {known && <Button onClick={() => onKnown(name.trim())}>Yes, that’s me</Button>}
         </p>
       )}
       <label className="field">
@@ -182,7 +177,7 @@ function NewProfile({
         Climb aboard
       </button>
       {onBack && (
-        <Button kind="quiet" onClick={onBack}>
+        <Button kind="wood" icon="back" onClick={onBack}>
           Back
         </Button>
       )}

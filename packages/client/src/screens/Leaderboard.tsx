@@ -36,7 +36,7 @@ export function LeaderboardView({
   return (
     <main className="screen leaderboard">
       <header className="bar">
-        <Button kind="quiet" onClick={onBack}>
+        <Button kind="wood" icon="back" onClick={onBack}>
           Back
         </Button>
         <h1>Leaderboard</h1>
@@ -68,14 +68,14 @@ export function LeaderboardView({
             {board.rows.map((row, i) => (
               <li key={row.profileId}>
                 <button type="button" onClick={() => setOpen(row)}>
-                  <b>{i + 1}</b>
+                  <b className={`medal medal${i + 1}`}>{i + 1}</b>
                   <Portrait face={{ kind: 'animal', who: row.avatar }} />
                   <span>
                     <strong>{row.name}</strong>
                     <small>
-                      {plural(row.games, 'game')} · {percent(row.winRate)} won · average{' '}
-                      {total(Math.round(row.average))}
+                      {plural(row.games, 'game')} · {percent(row.winRate)} won
                     </small>
+                    <small>Average {total(Math.round(row.average))}</small>
                   </span>
                   <em>
                     {row.wins}

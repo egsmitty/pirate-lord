@@ -12,7 +12,7 @@ import {
 import { MAX_SEATS, MIN_SEATS } from '@pirate/engine';
 import type { RoomSnapshot, SeatInfo } from '@pirate/server/protocol';
 import { app, useApp } from '../app/app';
-import { Button, Sheet } from '../app/ui';
+import { Button, Sheet, Code } from '../app/ui';
 import { faceOf, Portrait } from '../art/Portrait';
 
 /** The link to share. A page opened as "localhost" would share a link that works nowhere else. */
@@ -43,7 +43,7 @@ export function Lobby({ room }: { room: RoomSnapshot }) {
       <section className="ship" aria-label="Seats">
         <ShipTable />
         <p className="ship-code">
-          Table <strong>{room.code}</strong>
+          Table <Code code={room.code} />
         </p>
         <ol>
           {room.seats.map((it, i) => (
@@ -80,6 +80,7 @@ export function Lobby({ room }: { room: RoomSnapshot }) {
             <p className="address">{address}</p>
             {'share' in navigator && (
               <Button
+                icon="share"
                 onClick={() =>
                   void navigator
                     .share({ title: 'Pirate Lord', text: 'Come and play!', url: link })
@@ -94,7 +95,11 @@ export function Lobby({ room }: { room: RoomSnapshot }) {
         {host ? (
           <>
             <div className="pair">
-              <Button disabled={room.seats.length >= MAX_SEATS} onClick={() => setOpen('add')}>
+              <Button
+                icon="bot"
+                disabled={room.seats.length >= MAX_SEATS}
+                onClick={() => setOpen('add')}
+              >
                 Add a bot
               </Button>
               <Button kind="main" disabled={!enough} onClick={() => void app.try('start', {})}>
@@ -110,7 +115,7 @@ export function Lobby({ room }: { room: RoomSnapshot }) {
         ) : (
           <p className="waiting">Waiting for {room.seats[room.host]?.name} to start…</p>
         )}
-        <Button kind="quiet" onClick={() => void app.leaveTable()}>
+        <Button kind="wood" icon="leave" onClick={() => void app.leaveTable()}>
           Leave
         </Button>
       </section>

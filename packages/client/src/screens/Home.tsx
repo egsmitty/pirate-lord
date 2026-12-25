@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ROUNDS } from '@pirate/engine';
 import { app, useApp } from '../app/app';
 import { canInstall, install, isApple, isInstalled } from '../app/device';
-import { Button, Sheet } from '../app/ui';
+import { Button, Code, Sheet } from '../app/ui';
 import { Portrait } from '../art/Portrait';
 import { HowTo } from './HowTo';
 import { LeaderboardScreen } from './Leaderboard';
@@ -47,19 +47,31 @@ export function HomeScreen() {
           >
             <strong>{game.round ? 'Continue' : 'Back to the lobby'}</strong>
             <small>
-              {game.round ? `Round ${game.round} of ${ROUNDS}` : `Table ${game.code}`} with{' '}
+              {game.round ? `Round ${game.round} of ${ROUNDS}` : <Code code={game.code} />} with{' '}
               {game.crew.filter((name) => name !== me?.name).join(', ') || 'nobody yet'}
             </small>
           </button>
         ))}
-        <Button kind={games.length ? 'plain' : 'main'} onClick={() => void create(false)}>
+        <Button
+          icon="add"
+          kind={games.length ? 'plain' : 'main'}
+          onClick={() => void create(false)}
+        >
           Create game
         </Button>
-        <Button onClick={() => setOpen('join')}>Join game</Button>
-        <Button onClick={() => void create(true)}>Play vs bots</Button>
+        <Button icon="join" onClick={() => setOpen('join')}>
+          Join game
+        </Button>
+        <Button icon="bot" onClick={() => void create(true)}>
+          Play vs bots
+        </Button>
         <div className="pair">
-          <Button onClick={() => setOpen('leaderboard')}>Leaderboard</Button>
-          <Button onClick={() => setOpen('howto')}>How to play</Button>
+          <Button icon="trophy" onClick={() => setOpen('leaderboard')}>
+            Leaderboard
+          </Button>
+          <Button icon="book" onClick={() => setOpen('howto')}>
+            How to play
+          </Button>
         </div>
       </div>
       <footer className="me">
@@ -67,19 +79,19 @@ export function HomeScreen() {
           <>
             <Portrait face={{ kind: 'animal', who: me.avatar }} />
             <span>{me.name}</span>
-            <button type="button" className="link" onClick={() => void app.signOut()}>
+            <Button kind="wood" icon="swap" onClick={() => void app.signOut()}>
               Not you?
-            </button>
+            </Button>
           </>
         )}
         {!isInstalled() && (isApple() || canInstall()) && (
-          <button
-            type="button"
-            className="link"
+          <Button
+            kind="wood"
+            icon="add"
             onClick={() => (canInstall() ? install() : setOpen('install'))}
           >
             Add to home screen
-          </button>
+          </Button>
         )}
       </footer>
       {open === 'howto' && <HowTo onClose={() => setOpen(null)} />}

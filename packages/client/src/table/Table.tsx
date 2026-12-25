@@ -3,7 +3,7 @@ import { hasGhost, info, type Card, type Declared } from '@pirate/engine';
 import type { GameMove, RoomSnapshot } from '@pirate/server/protocol';
 import { buzz, useSize } from '../app/device';
 import { bidSum, plural, stillNeeds, suitName, total, whyWon } from '../app/words';
-import { Button, Confirm, Sheet } from '../app/ui';
+import { Button, Confirm, Sheet, Code } from '../app/ui';
 import { HowTo } from '../screens/HowTo';
 import { RuleCard } from '../screens/Rules';
 import { LordShow, Reveal } from './BigMoments';
@@ -320,7 +320,16 @@ function Menu({
 }) {
   const host = room.host === room.me;
   return (
-    <Sheet title={`Table ${room.code}`} onClose={onClose} className="small table-menu">
+    <Sheet
+      title={`Table ${room.code}`}
+      heading={
+        <>
+          Table <Code code={room.code} />
+        </>
+      }
+      onClose={onClose}
+      className="small table-menu"
+    >
       <button
         type="button"
         className="toggle"
@@ -331,8 +340,12 @@ function Menu({
         Pirates chatter
         <i>{banter ? 'On' : 'Off'}</i>
       </button>
-      <Button onClick={() => onOpen('howto')}>How to play</Button>
-      <Button onClick={actions.leave}>Leave for now</Button>
+      <Button icon="book" onClick={() => onOpen('howto')}>
+        How to play
+      </Button>
+      <Button kind="wood" icon="leave" onClick={actions.leave}>
+        Leave for now
+      </Button>
       <p className="hint">Your seat stays yours. Come back with Continue.</p>
       {host ? (
         <Button kind="danger" onClick={() => onOpen('end')}>
