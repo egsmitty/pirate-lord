@@ -51,7 +51,7 @@ export function SignIn() {
       )}
       {isNew && (
         <NewProfile
-          passphrase={welcome?.passphrase ?? false}
+          passphrase={(welcome?.passphrase ?? false) && !invite}
           first={AVATARS.find((it) => !crew.some(({ avatar }) => avatar === it)) ?? 'parrot'}
           onBack={crew.length ? () => setJoining(false) : undefined}
           onKnown={(name) => void signIn(name)}
@@ -83,7 +83,7 @@ export function Title({ small = false }: { small?: boolean }) {
 }
 
 function NewProfile({
-  passphrase,
+  passphrase: asked,
   first,
   onBack,
   onKnown,
@@ -100,6 +100,9 @@ function NewProfile({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [known, setKnown] = useState(false);
+  /** The invitation no longer counts: the game has started, or the table is gone. */
+  const [expired, setExpired] = useState(false);
+  const passphrase = asked || expired;
   const length = [...name.trim()].length;
   const ready = length >= NAME_MIN && length <= NAME_MAX && (!passphrase || phrase.trim() !== '');
 
@@ -109,6 +112,7 @@ function NewProfile({
       await app.signUp(name, avatar, passphrase ? phrase : '');
     } catch (problem) {
       setError((problem as Error).message);
+      if (problem instanceof NetError && problem.code === 'wrongPassphrase') setExpired(true);
       setKnown(problem instanceof NetError && problem.code === 'nameTaken');
     }
     setBusy(false);

@@ -79,3 +79,15 @@ export function layHand(count: number, screen: Size, landscape: boolean): HandLa
     height: cardHeight + LIFT + (back ? peek : 0),
   };
 }
+
+/** Places around the table for `count` people, from the middle: me at the bottom, then clockwise. */
+export function circle(count: number, { width, height }: Size): { x: number; y: number }[] {
+  const across = Math.min(330, Math.max(0, width - SEAT.width - 8) / 2);
+  const down = Math.min(290, Math.max(0, height - SEAT.height - 12) / 2);
+  return Array.from({ length: count }, (_, i) => {
+    const angle = Math.PI / 2 + (i * 2 * Math.PI) / count;
+    return { x: Math.cos(angle) * across, y: Math.sin(angle) * down };
+  });
+}
+/** A picture with its coin and name. */
+export const SEAT: Size = { width: 82, height: 88 };

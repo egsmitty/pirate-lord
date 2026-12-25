@@ -178,15 +178,30 @@ class App {
     return this.net.ask(type, ask);
   }
 
+  /** A scanned code stands in for the passphrase while its table is in the lobby. */
+  private invited(): { invite?: string } {
+    const { invite } = this.state;
+    return invite ? { invite } : {};
+  }
+
   /** Online, the family passphrase is typed once on each phone, which then remembers it. */
   async signIn(name: string, typed?: string): Promise<void> {
     const passphrase = typed ?? load('passphrase');
-    await this.enter(this.net.ask('signIn', { name, ...(passphrase && { passphrase }) }));
+    await this.enter(
+      this.net.ask('signIn', { name, ...(passphrase && { passphrase }), ...this.invited() }),
+    );
     if (typed) save('passphrase', typed);
   }
 
   async signUp(name: string, avatar: AvatarId, typed: string): Promise<void> {
-    await this.enter(this.net.ask('signUp', { name, avatar, ...(typed && { passphrase: typed }) }));
+    await this.enter(
+      this.net.ask('signUp', {
+        name,
+        avatar,
+        ...(typed && { passphrase: typed }),
+        ...this.invited(),
+      }),
+    );
     if (typed) save('passphrase', typed);
   }
 

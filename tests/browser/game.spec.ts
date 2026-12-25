@@ -49,7 +49,9 @@ test('all bids at the same moment', async ({ phone }) => {
   await Promise.all(crew.map((it) => it.button('Lock it in').tap()));
   for (const { page } of crew) {
     await expect(page.locator('.table-bar small')).toHaveText('Bids 4 for 1 trick');
+    await expect(page.locator('.reveal .coin')).toHaveText(['1', '1', '1', '1']);
     await expect(page.locator('.chip .shown')).toHaveText(['0/1', '0/1', '0/1']);
+    await expect(page.locator('.chip .coin')).toHaveText(['1', '1', '1']);
   }
 });
 
@@ -220,6 +222,28 @@ test('online, a phone types the family passphrase once', async ({ phone, server 
   await expect(other.page.locator('.home')).toBeVisible();
   await other.page.reload();
   await expect(other.page.locator('.home')).toBeVisible();
+});
+
+test('online, whoever scans the code at the table needs no passphrase', async ({
+  phone,
+  server,
+}) => {
+  await server.kill();
+  await server.start({ FAMILY_PASSPHRASE: 'Kraken Soup' });
+  const ana = await phone('Ana');
+  await ana.page.getByLabel('Family passphrase').fill('kraken soup');
+  await ana.signUp();
+  const code = await ana.create();
+  const ben = await phone('Ben', `/j/${code}`);
+  await expect(ben.page.getByLabel('Family passphrase')).toBeHidden();
+  await ben.signUp();
+  await expect(ana.page.locator('.ship li')).toHaveCount(2);
+  // An old code is worth nothing: it asks after all.
+  const cleo = await phone('Cleo', '/j/ZZZZ');
+  await cleo.button('I’m new here').tap();
+  await cleo.page.getByLabel('Your name').fill('Cleo');
+  await cleo.button('Climb aboard').tap();
+  await expect(cleo.page.getByLabel('Family passphrase')).toBeVisible();
 });
 
 test('landscape: a game against bots', async ({ phone }) => {

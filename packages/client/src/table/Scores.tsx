@@ -4,6 +4,7 @@ import type { RoomSnapshot } from '@pirate/server/protocol';
 import { bonusNames, highlights, ranks, signed, total } from '../app/words';
 import { Button, Sheet } from '../app/ui';
 import { faceOf, Portrait } from '../art/Portrait';
+import { Confetti } from './BigMoments';
 import type { Speech } from './speech';
 
 /** Everything about scores: the card after a round, the whole sheet, and the podium. */
@@ -200,6 +201,7 @@ export function Podium({
   const top = order.slice(0, 3);
   return (
     <main className="screen podium">
+      <Confetti />
       <h1>{title}</h1>
       <ol className="steps3">
         {top.map((i, step) => (

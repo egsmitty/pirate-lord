@@ -149,6 +149,32 @@ const scenes: Record<string, () => React.ReactNode> = {
   bid1: () => table(room(game(4, 3, inRound(1, bidding)), 4)),
   bid10: () => table(room(game(6, 3, inRound(10, bidding)), 6)),
   bid2: () => table(room(game(2, 3, inRound(5, bidding)), 2)),
+  reveal2: () => reveal(2),
+  reveal4: () => reveal(4),
+  reveal8: () => reveal(8),
+  lord: () =>
+    table(
+      room(
+        find(
+          4,
+          (s) => s.trick.at(-1)?.card === 67,
+          () => true,
+        ),
+        4,
+        { events: [{ type: 'played', seat: 1 }] },
+      ),
+    ),
+  specials: () =>
+    table(
+      room(
+        find(
+          6,
+          inRound(9, (s) => s.trick.length > 4),
+          (s) => new Set(s.trick.map((p) => info(p.card).kind)).size > 3,
+        ),
+        6,
+      ),
+    ),
   play4: () =>
     table(
       room(find(4, inRound(5, myTurn(2)), blocked), 4, says(1, 'I got one! Did everyone see?')),
@@ -257,6 +283,19 @@ const scenes: Record<string, () => React.ReactNode> = {
     <LeaderboardView board={BOARD} humansOnly={false} setHumansOnly={() => {}} onBack={() => {}} />
   ),
 };
+
+const reveal = (seats: number) =>
+  table(
+    room(
+      game(
+        seats,
+        5,
+        inRound(8, (s) => s.phase === 'playing'),
+      ),
+      seats,
+      { events: [{ type: 'revealed' }] },
+    ),
+  );
 
 function table(
   it: RoomSnapshot,

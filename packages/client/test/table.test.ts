@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RoomSnapshot } from '@pirate/server/protocol';
 import { Playback } from '../src/app/playback';
+import { circle, SEAT } from '../src/table/layout';
 import { CARD_RATIO, fitTrick, LABEL, layHand, LIFT } from '../src/table/layout';
 import { isFlying, sentNow } from '../src/table/sent';
 
@@ -76,6 +77,30 @@ describe('playback', () => {
     vi.advanceTimersByTime(1700);
     expect(shown.map((room) => room.seq)).toEqual([1, 3]);
     expect(shown[1]!.events).toMatchObject([{ type: 'says', text: 'Bah.' }]);
+  });
+});
+
+describe('the circle of bids', () => {
+  it.each([
+    [360, 550],
+    [375, 629],
+    [667, 320],
+    [863, 360],
+  ])('nobody overlaps or falls off at %ix%i', (width, height) => {
+    for (let count = 2; count <= 8; count++) {
+      const spots = circle(count, { width, height });
+      expect(spots[0]!.y).toBeGreaterThan(0); // I sit at the bottom.
+      if (count > 2) expect(spots[1]!.x).toBeLessThan(0); // Clockwise: next on my left.
+      for (const [i, a] of spots.entries()) {
+        expect(Math.abs(a.x) + SEAT.width / 2).toBeLessThanOrEqual(width / 2);
+        expect(Math.abs(a.y) + SEAT.height / 2).toBeLessThanOrEqual(height / 2);
+        for (const b of spots.slice(i + 1))
+          expect(
+            Math.abs(a.x - b.x) >= SEAT.width || Math.abs(a.y - b.y) >= SEAT.height,
+            `${count} people: ${i}`,
+          ).toBe(true);
+      }
+    }
   });
 });
 

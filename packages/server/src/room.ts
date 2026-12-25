@@ -5,6 +5,7 @@ import {
   createGame,
   GHOST,
   hasGhost,
+  info,
   IllegalAction,
   MAX_SEATS,
   MIN_SEATS,
@@ -448,13 +449,16 @@ export class Room {
       }
       case 'playing': {
         const seat = turnOf(state)!;
+        const watch = this.showTime(state);
         if (hasGhost(state.config.seats) && seat === GHOST)
-          return later(pause(), () => this.commit({ type: 'ghostPlay' }));
-        if (this.brainOf(seat)) later(pause(), () => this.botPlay(seat));
+          return later(watch + pause(), () => this.commit({ type: 'ghostPlay' }));
+        if (this.brainOf(seat)) later(watch + pause(), () => this.botPlay(seat));
         return;
       }
       case 'trickEnd':
-        return later(timings.hold + timings.sweep, () => this.commit({ type: 'sweep' }));
+        return later(this.showTime(state) + timings.hold + timings.sweep, () =>
+          this.commit({ type: 'sweep' }),
+        );
       case 'roundEnd': {
         if (this.ready.size > 0 && this.everyoneReady()) return later(0, () => this.goOn());
         const fresh = this.nextRoundAt === null;
@@ -465,6 +469,14 @@ export class Room {
       }
       case 'gameOver':
     }
+  }
+
+  /** What the phones are showing right now and the table waits for. */
+  private showTime(state: GameState): number {
+    const { reveal, lord } = this.world.timings;
+    const last = state.trick.at(-1);
+    if (!last) return state.tricks.length ? 0 : reveal;
+    return info(last.card).kind === 'lord' ? lord : 0;
   }
 
   /** Wakes up when somebody has been away long enough to change what the host can do. */

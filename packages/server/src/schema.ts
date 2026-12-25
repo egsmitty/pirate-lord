@@ -6,6 +6,7 @@ import { AVATARS, type ClientMessage } from './protocol';
 const id = z.string().min(1).max(64);
 const seat = z.number().int().min(0).max(7);
 const passphrase = z.string().max(200).optional();
+const invite = z.string().max(20).optional();
 const bot = { character: z.enum(CHARACTER_IDS), level: z.enum(LEVELS as ['deckhand']) };
 const plain = <T extends string>(type: T) => z.object({ type: z.literal(type), id });
 
@@ -22,8 +23,9 @@ const message = z.discriminatedUnion('type', [
     name: z.string().max(100),
     avatar: z.enum(AVATARS),
     passphrase,
+    invite,
   }),
-  z.object({ type: z.literal('signIn'), id, name: z.string().max(100), passphrase }),
+  z.object({ type: z.literal('signIn'), id, name: z.string().max(100), passphrase, invite }),
   plain('signOut'),
   plain('home'),
   z.object({ type: z.literal('createRoom'), id, vsBots: z.boolean() }),

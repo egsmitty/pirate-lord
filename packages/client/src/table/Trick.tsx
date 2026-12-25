@@ -1,17 +1,13 @@
 import { useLayoutEffect, useRef } from 'react';
-import { cardName, GHOST, STRINGS, type FinishedTrick, type Play } from '@pirate/engine';
-import type { RoomSnapshot } from '@pirate/server/protocol';
+import { cardName, info, type FinishedTrick, type Play } from '@pirate/engine';
+import { SHOW, type RoomSnapshot } from '@pirate/server/protocol';
 import { calm, useSize } from '../app/device';
 import { Sheet } from '../app/ui';
 import { CardFace } from '../art/CardFace';
+import { CardEffect } from './BigMoments';
 import { fitTrick } from './layout';
-
-export const seatName = (room: RoomSnapshot, seat: number): string =>
-  seat === room.me
-    ? 'You'
-    : room.view?.seats === 2 && seat === GHOST
-      ? STRINGS.ghost
-      : (room.seats[seat]?.name ?? '');
+import { seatName } from './names';
+import { showIn } from './show';
 
 /** Where a player sits on this screen, to fly cards from and to. */
 const spotOf = (seat: number, me: number): DOMRect | undefined =>
@@ -48,6 +44,7 @@ export function Trick({ room }: { room: RoomSnapshot }) {
       );
     }
     if (!over) return;
+    const late = showIn(room) === 'lord' ? SHOW.lord : 0;
     const to = spotOf(view.tricks.at(-1)!.winner, view.me);
     if (!to) return;
     for (const card of area.querySelectorAll<HTMLElement>('[data-played]')) {
@@ -57,10 +54,10 @@ export function Trick({ room }: { room: RoomSnapshot }) {
           { transform: 'none', opacity: 1 },
           { transform: `translate(${b.x - a.x}px, ${b.y - a.y}px) scale(.35)`, opacity: 0.2 },
         ],
-        { delay: 1400, duration: 300, easing: 'ease-in', fill: 'forwards' },
+        { delay: 1400 + late, duration: 300, easing: 'ease-in', fill: 'forwards' },
       );
     }
-  }, [ref, view, over, size]);
+  }, [ref, room, view, over, size]);
 
   const winner = over ? seatName(room, view.tricks.at(-1)!.winner) : null;
   return (
@@ -72,7 +69,7 @@ export function Trick({ room }: { room: RoomSnapshot }) {
           return (
             <li key={seat} className={`${best ? 'best' : ''} ${over && best ? 'won' : ''}`}>
               <div className="slot" style={{ width: cardWidth, height: (cardWidth * 90) / 64 }}>
-                {play && <PlayedCard play={play} />}
+                {play && <PlayedCard play={play} landing />}
                 {best && (
                   <span className="crown">
                     <svg viewBox="0 0 24 16" aria-hidden>
@@ -98,23 +95,17 @@ export function Trick({ room }: { room: RoomSnapshot }) {
   );
 }
 
-function PlayedCard({ play }: { play: Play }) {
-  const lord = play.card === 67;
+function PlayedCard({ play, landing = false }: { play: Play; landing?: boolean }) {
+  const { kind } = info(play.card);
   return (
     <div
-      className={`played ${lord ? 'lord' : ''}`}
+      className={`played ${landing ? `lands-${kind}` : ''}`}
       data-played={play.card}
       role="img"
       aria-label={cardName(play.card) + (play.as ? ` as ${play.as}` : '')}
     >
-      {lord && (
-        <svg className="burst" viewBox="-50 -50 100 100" aria-hidden>
-          {Array.from({ length: 12 }, (_, i) => (
-            <path key={i} d="M-3 0 0-49 3 0Z" transform={`rotate(${i * 30})`} />
-          ))}
-        </svg>
-      )}
       <CardFace card={play.card} />
+      {landing && <CardEffect kind={kind} />}
       {play.as && <span className="as">{play.as === 'pirate' ? 'Pirate' : 'Escape'}</span>}
     </div>
   );

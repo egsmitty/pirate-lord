@@ -1,3 +1,5 @@
+import { SHOW } from './protocol';
+
 /** Every wait in the game, in milliseconds. Browser tests shorten them. */
 export const TIMINGS = {
   /** Before the first bot bids, so that the deal can be watched. */
@@ -5,6 +7,8 @@ export const TIMINGS = {
   /** A bot pauses between these before it acts. */
   botMin: 600,
   botMax: 1000,
+  /** Before anyone plays on, the phones reveal the bids or bring on the Pirate Lord. */
+  ...SHOW,
   /** A finished trick stays this long, then is swept away. */
   hold: 1400,
   sweep: 300,
@@ -15,4 +19,4 @@ export const TIMINGS = {
   /** A phone that blinks off for less than this keeps the host's hat. */
   hostGrace: 10_000,
 };
-export type Timings = typeof TIMINGS;
+export type Timings = Record<keyof typeof TIMINGS, number>;

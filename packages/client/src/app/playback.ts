@@ -1,15 +1,17 @@
-import type { RoomSnapshot } from '@pirate/server/protocol';
+import { SHOW, type RoomSnapshot } from '@pirate/server/protocol';
+import { showIn } from '../table/show';
 
 /** How long a snapshot stays on screen before the next may replace it. */
 export function holdFor(room: RoomSnapshot): number {
   let hold = 0;
   for (const event of room.events) {
     if (event.type === 'trickWon') hold = Math.max(hold, 1700);
-    else if (event.type === 'revealed') hold = Math.max(hold, 1000);
     else if (event.type === 'dealt') hold = Math.max(hold, 900);
     else if (event.type === 'played') hold = Math.max(hold, 260);
   }
-  return hold;
+  const show = showIn(room);
+  // The Pirate Lord may also finish a trick, which then still needs its own time.
+  return show ? SHOW[show] + (hold >= 1700 ? hold : 0) : hold;
 }
 
 /** The later snapshot, with the remark of the earlier one if it has none of its own. */

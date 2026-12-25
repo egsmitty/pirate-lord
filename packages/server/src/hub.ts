@@ -267,7 +267,7 @@ export class Hub {
     const length = [...name].length;
     if (length < NAME_MIN || length > NAME_MAX || /\p{C}/u.test(name))
       throw new Refused('invalid', `A name has ${NAME_MIN} to ${NAME_MAX} characters.`);
-    this.checkPassphrase(page, ask.passphrase);
+    this.checkInvited(page, ask);
     if (this.options.store.profileByName(name))
       throw new Refused('nameTaken', `There's already a ${name} in the crew. Is that you?`);
     const profile = { id: randomUUID(), name, avatar: ask.avatar };
@@ -276,22 +276,31 @@ export class Hub {
   }
 
   private signIn(page: Connection, ask: Requests['signIn']['ask']) {
-    this.checkPassphrase(page, ask.passphrase);
+    this.checkInvited(page, ask);
     const profile = this.options.store.profileByName(ask.name.trim());
     if (!profile) throw new Refused('noSuchName', 'Nobody in the crew has that name.');
     return this.openSession(page, profile.id);
   }
 
   /** Online only: without it a stranger with the address could play as one of the family. */
-  private checkPassphrase(page: Connection, given: string | undefined): void {
+  private checkInvited(page: Connection, ask: { passphrase?: string; invite?: string }): void {
     const { passphrase } = this.options;
-    if (passphrase === undefined) return;
+    if (passphrase === undefined || this.holdsInvite(page, ask.invite)) return;
+    const given = ask.passphrase;
     const wait = this.passphraseTries.blocked(page.address);
     if (wait) throw new Refused('tooManyTries', `Too many tries. Wait ${wait} seconds.`);
     if (given !== undefined && sameText(given.trim().toLowerCase(), passphrase.toLowerCase()))
       return;
     if (given !== undefined) this.passphraseTries.spend(page.address);
     throw new Refused('wrongPassphrase', 'Please enter the family passphrase.');
+  }
+
+  /** Someone at the table showed them the QR code. It stops working once the ship has sailed. */
+  private holdsInvite(page: Connection, invite: string | undefined): boolean {
+    if (invite === undefined || this.codeTries.blocked(page.address)) return false;
+    if (this.rooms.get(invite.trim().toUpperCase())?.inLobby) return true;
+    this.codeTries.spend(page.address);
+    return false;
   }
 
   // --- Rooms

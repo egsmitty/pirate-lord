@@ -13,7 +13,7 @@ export function BidPanel({ room, onBid }: { room: RoomSnapshot; onBid: (bid: num
   return (
     <section className="bid" aria-label="Your bid">
       <h2>{locked ? `You bid ${mine}` : 'How many tricks will you take?'}</h2>
-      <div className="numbers" role="radiogroup" aria-label="Tricks" data-count={view.dealt + 1}>
+      <div className="numbers" role="radiogroup" aria-label="Tricks" data-wide={view.dealt > 5}>
         {Array.from({ length: view.dealt + 1 }, (_, bid) => (
           <button
             key={bid}

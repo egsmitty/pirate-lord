@@ -15,6 +15,8 @@ export { expect };
 /** Quick bots and short pauses; everything else is the real thing. */
 const TIMINGS = {
   deal: 30,
+  reveal: 30,
+  lord: 30,
   botMin: 10,
   botMax: 20,
   hold: 150,
@@ -164,9 +166,13 @@ export class Phone {
         cards: [...document.querySelectorAll('[data-card]')].map((it) =>
           Number((it as HTMLElement).dataset.card),
         ),
-        playable: [...document.querySelectorAll('.hand.active .hand-card:not(.dim)')].map((it) =>
-          Number((it as HTMLElement).dataset.card),
-        ),
+        show: document.querySelector('.show') !== null,
+        // Nothing can be played while a big moment covers the hand.
+        playable: document.querySelector('.show')
+          ? []
+          : [...document.querySelectorAll('.hand.active .hand-card:not(.dim)')].map((it) =>
+              Number((it as HTMLElement).dataset.card),
+            ),
         canBid: document.querySelector('.bid h2')?.textContent?.startsWith('How many') ?? false,
         canGoOn: document.querySelector('.round-card footer .main:not(:disabled)') !== null,
         over: document.querySelector('.podium') !== null,
@@ -192,7 +198,8 @@ export class Phone {
   private async step(now: Reading): Promise<'over' | 'acted' | 'waited'> {
     if (now.over) return 'over';
     try {
-      if (now.canBid) {
+      if (now.show) await this.page.locator('.show').tap({ timeout: 1000 });
+      else if (now.canBid) {
         await this.page.locator('.numbers button').nth(1).tap({ timeout: 1000 });
         await this.button('Lock it in').tap({ timeout: 1000 });
       } else if (now.canGoOn)

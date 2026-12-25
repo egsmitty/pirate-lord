@@ -6,11 +6,13 @@ import { plural, suitName, total } from '../app/words';
 import { Button, Confirm, Sheet } from '../app/ui';
 import { HowTo } from '../screens/HowTo';
 import { RuleCard } from '../screens/Rules';
+import { LordShow, Reveal } from './BigMoments';
 import { BidPanel } from './BidPanel';
 import { Hand } from './Hand';
 import { Opponents } from './Opponents';
 import { Podium, RoundCard, ScoreSheet } from './Scores';
 import { isFlying, sentNow, type Sent } from './sent';
+import { useShow } from './show';
 import { useSpeech } from './speech';
 import { LastTrick, Trick } from './Trick';
 
@@ -48,6 +50,11 @@ export function Table({
   /** The card on its way to the server: it leaves the hand at once. */
   const [sent, setSent] = useState<Sent | null>(null);
   const speech = useSpeech(room, banter);
+  const [show, endShow] = useShow(room);
+  const skip = () => {
+    endShow();
+    actions.hurry();
+  };
   const close = useCallback(() => setOpen(null), []);
 
   const last = view.tricks.at(-1);
@@ -200,6 +207,8 @@ export function Table({
         }}
       />
 
+      {show === 'reveal' && <Reveal room={room} onSkip={skip} />}
+      {show === 'lord' && <LordShow room={room} onSkip={skip} />}
       {view.phase === 'roundEnd' && (
         <RoundCard
           room={room}
@@ -239,16 +248,16 @@ function TurnStrip({
       ) : (
         !bidding && (
           <span>
-            Your bid <b>{bid}</b>
+            Your bid <b className="coin">{bid}</b>
           </span>
         )
       )}
       {!bidding && (
         <span>
-          Tricks{' '}
+          Won{' '}
           <b>
             {took}
-            {(active || idle) && `/${bid}`}
+            {(active || idle) && ` of ${bid}`}
           </b>
         </span>
       )}

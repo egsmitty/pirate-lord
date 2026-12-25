@@ -5,7 +5,10 @@ import type { CharacterId, Level } from '@pirate/bots/characters';
  * What the phones and the server say to each other, as JSON over one WebSocket.
  * Raise PROTOCOL when a message changes shape: older pages then reload themselves.
  */
-export const PROTOCOL = 4;
+export const PROTOCOL = 5;
+
+/** How long the big moments last on the phones, in milliseconds. Bots wait for them too. */
+export const SHOW = { reveal: 5000, lord: 2600 } as const;
 
 export const AVATARS = [
   'parrot',
@@ -110,11 +113,17 @@ export type LobbyChange =
 export interface Requests {
   hello: { ask: { protocol: number; token?: string }; answer: Welcome };
   signUp: {
-    ask: { name: string; avatar: AvatarId; passphrase?: string };
+    ask: { name: string; avatar: AvatarId; passphrase?: string; invite?: string };
     answer: { token: string; me: Profile };
   };
-  /** Naming yourself is enough: this is a family. Online it takes the family passphrase too. */
-  signIn: { ask: { name: string; passphrase?: string }; answer: { token: string; me: Profile } };
+  /**
+   * Naming yourself is enough: this is a family. Online it takes the family
+   * passphrase too, or the code of a table that is still in its lobby: whoever scanned that was invited.
+   */
+  signIn: {
+    ask: { name: string; passphrase?: string; invite?: string };
+    answer: { token: string; me: Profile };
+  };
   signOut: { ask: object; answer: null };
   home: { ask: object; answer: Home };
   createRoom: { ask: { vsBots: boolean }; answer: null };

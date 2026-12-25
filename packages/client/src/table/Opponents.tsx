@@ -92,6 +92,14 @@ function Chip({
   return (
     <div className={`chip ${turn ? 'turn' : ''} ${state} ${spot}`} data-seat={seat}>
       <Portrait face={faceOf(it)} />
+      {!bidding && bid !== null && bid !== undefined && (
+        <b
+          className={`coin ${took === bid ? 'made' : took > bid ? 'bust' : ''}`}
+          aria-label={`Bid ${bid}`}
+        >
+          {bid}
+        </b>
+      )}
       <span className="chip-name">{name}</span>
       <span className="chip-facts">
         {bidding ? (

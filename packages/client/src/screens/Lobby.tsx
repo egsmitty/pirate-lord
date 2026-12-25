@@ -72,7 +72,9 @@ export function Lobby({ room }: { room: RoomSnapshot }) {
         <div className="share">
           <Qr text={link} />
           <div>
-            <p>Scan this, or open:</p>
+            <p>
+              <strong>Scan to join.</strong> Or open:
+            </p>
             <p className="address">{link}</p>
             {'share' in navigator && (
               <Button

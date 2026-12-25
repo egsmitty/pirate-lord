@@ -10,6 +10,8 @@ import { Store } from '../src/store';
 import { autoplay, Phone } from './phone';
 
 const FAST = {
+  reveal: 0,
+  lord: 0,
   deal: 1,
   botMin: 1,
   botMax: 2,
@@ -109,6 +111,41 @@ describe('signing in', () => {
     // A phone that is signed in is never asked again.
     const back = await Phone.open(server.port, token);
     await back.ask('createRoom', { vsBots: false });
+  });
+
+  it('online, the code of a lobby stands in for the passphrase, until the ship sails', async () => {
+    await shutDown();
+    await launch({ passphrase: 'Kraken Soup' });
+    const ana = await Phone.open(server.port);
+    await ana.ask('signUp', { name: 'Ana', avatar: 'cat', passphrase: 'Kraken Soup' });
+    await ana.ask('createRoom', { vsBots: true });
+    const { code } = ana.room!;
+    const ben = await Phone.open(server.port);
+    const me = { name: 'Ben', avatar: 'crab' } as const;
+    await expect(ben.ask('signUp', { ...me, invite: 'ZZZZ' })).rejects.toMatchObject({
+      code: 'wrongPassphrase',
+    });
+    await ben.ask('signUp', { ...me, invite: code.toLowerCase() });
+    await ben.ask('joinRoom', { code });
+    await ana.ask('start', {});
+    const late = await Phone.open(server.port);
+    await expect(late.ask('signIn', { name: 'Ben', invite: code })).rejects.toMatchObject({
+      code: 'wrongPassphrase',
+    });
+  });
+
+  it('online, guessing codes is limited too', async () => {
+    await shutDown();
+    await launch({ passphrase: 'Kraken Soup' });
+    const ana = await Phone.open(server.port);
+    await ana.ask('signUp', { name: 'Ana', avatar: 'cat', passphrase: 'Kraken Soup' });
+    await ana.ask('createRoom', { vsBots: false });
+    const thief = await Phone.open(server.port);
+    for (let i = 0; i < 10; i++)
+      await expect(thief.ask('signIn', { name: 'Ana', invite: 'ZZZZ' })).rejects.toBeTruthy();
+    await expect(
+      thief.ask('signIn', { name: 'Ana', invite: ana.room!.code }),
+    ).rejects.toMatchObject({ code: 'wrongPassphrase' });
   });
 
   it('online, many wrong passphrases at the same moment do not slip past the limit', async () => {
