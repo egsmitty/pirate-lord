@@ -10,6 +10,10 @@ export const PROTOCOL = 5;
 /** How long the big moments last on the phones, in milliseconds. Bots wait for them too. */
 export const SHOW = { reveal: 5000, lord: 2600 } as const;
 
+/** In the first rounds a finished trick stays a little longer, to see who won it and why. */
+export const LEARNING = { rounds: 2, extra: 500 } as const;
+export const extraHold = (round: number): number => (round <= LEARNING.rounds ? LEARNING.extra : 0);
+
 export const AVATARS = [
   'parrot',
   'crab',
@@ -56,6 +60,8 @@ export type RoomEvent =
 /** Everything about a room that one seat may see. Sent whole after every change. */
 export interface RoomSnapshot {
   code: string;
+  /** For the QR code while in the lobby: the room code, a slash and a long secret key. */
+  invite: string | null;
   /** Goes up with every snapshot. */
   seq: number;
   /** How things stand, for a phone that lost track: show it at once instead of queueing it. */
@@ -118,7 +124,7 @@ export interface Requests {
   };
   /**
    * Naming yourself is enough: this is a family. Online it takes the family
-   * passphrase too, or the code of a table that is still in its lobby: whoever scanned that was invited.
+   * passphrase too, or the `invite` of a table still in its lobby: whoever scanned that was invited.
    */
   signIn: {
     ask: { name: string; passphrase?: string; invite?: string };
@@ -136,6 +142,8 @@ export interface Requests {
   lobby: { ask: { change: LobbyChange }; answer: null };
   start: { ask: object; answer: null };
   act: { ask: { actionId: string; at: Moment; move: GameMove }; answer: null };
+  /** Tapped away the show that came with snapshot `seq`; the table needn't wait for this person. */
+  skipShow: { ask: { seq: number }; answer: null };
   handOver: { ask: { seat: number }; answer: null };
   endGame: { ask: object; answer: null };
   playAgain: { ask: object; answer: null };

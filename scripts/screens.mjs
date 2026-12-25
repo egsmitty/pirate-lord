@@ -10,7 +10,7 @@ import { chromium } from '@playwright/test';
 
 const SIZES = ['360x550', '375x629', '390x664', '412x839', '667x320', '750x342', '863x360'];
 const SCENES =
-  'lobby lobby8 lobbyguest bid1 bid10 bid2 reveal2 reveal4 reveal8 lord specials play4 play8 play6 play7 ghost tigress waiting won8 won4 scorecard scorecard8 sheet8 last rules howto menu podium leaderboard'.split(
+  'lobby lobby8 lobbyguest bid1 bid10 bid2 reveal2 reveal4 reveal8 lord specials captured landed broke chatter6 chatter8 play4 play8 play6 play7 ghost tigress waiting won8 won4 scorecard scorecard8 sheet8 last rules howto menu podium leaderboard'.split(
     ' ',
   );
 /** Screens outside the table, reached through the real app and a real server. */

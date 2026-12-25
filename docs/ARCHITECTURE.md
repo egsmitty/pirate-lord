@@ -36,6 +36,8 @@ only once all are in. The client and the bots both get this and nothing else.
    patches, so reconnecting is only another snapshot.
 5. On the phone, `playback.ts` shows snapshots one after another so every card can be seen. If it falls
    behind or the phone wakes up, it jumps to the newest.
+6. The reveal of the bids and the Pirate Lord's entrance (`BigMoments.tsx`) cover the table for a while.
+   The server waits as long before a bot goes on, or until everybody present has sent `skipShow`.
 
 Timers (bot pauses, sweeping a trick, the next round) live in the room and are set again from the state
 after a restart. All waits are in `timings.ts`. With nobody connected, nothing advances.
@@ -58,7 +60,8 @@ change without migrating anything.
 
 Everything from a phone is checked against a schema. Guessing room
 codes is limited. There are no PINs: whoever is in the family can sign in as anyone. Online, signing in
-on a new phone needs the family passphrase, and five wrong ones mean a minute's wait. The family list
+on a new phone needs the family passphrase, and five wrong ones mean a minute's wait.
+A table's QR code and Share link replace it with a random key, good until that game starts. The family list
 is visible to anyone with the address, because picking your name from it is how you sign in.
 
 ## Testing

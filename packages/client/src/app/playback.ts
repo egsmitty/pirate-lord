@@ -1,17 +1,24 @@
-import { SHOW, type RoomSnapshot } from '@pirate/server/protocol';
+import { extraHold, SHOW, type RoomSnapshot } from '@pirate/server/protocol';
 import { showIn } from '../table/show';
+
+/** How long a card or a finished trick stays on screen. */
+function paceOf(room: RoomSnapshot): number {
+  let pace = 0;
+  for (const event of room.events) {
+    if (event.type === 'trickWon') pace = Math.max(pace, TRICK + extraHold(room.view?.round ?? 99));
+    else if (event.type === 'dealt') pace = Math.max(pace, 900);
+    else if (event.type === 'played') pace = Math.max(pace, 260);
+  }
+  return pace;
+}
+const TRICK = 1700;
 
 /** How long a snapshot stays on screen before the next may replace it. */
 export function holdFor(room: RoomSnapshot): number {
-  let hold = 0;
-  for (const event of room.events) {
-    if (event.type === 'trickWon') hold = Math.max(hold, 1700);
-    else if (event.type === 'dealt') hold = Math.max(hold, 900);
-    else if (event.type === 'played') hold = Math.max(hold, 260);
-  }
   const show = showIn(room);
+  const pace = paceOf(room);
   // The Pirate Lord may also finish a trick, which then still needs its own time.
-  return show ? SHOW[show] + (hold >= 1700 ? hold : 0) : hold;
+  return show ? SHOW[show] + (pace >= TRICK ? pace : 0) : pace;
 }
 
 /** The later snapshot, with the remark of the earlier one if it has none of its own. */
@@ -37,8 +44,10 @@ export class Playback {
 
   add(room: RoomSnapshot): void {
     this.queue.push(room);
-    const waiting = this.queue.reduce((sum, it) => sum + holdFor(it), 0);
-    if (document.hidden || waiting - holdFor(room) > MOST_BEHIND) this.jump();
+    // A show in the queue is something to look forward to, not a delay.
+    const waiting = this.queue.reduce((sum, it) => sum + paceOf(it), 0);
+    if (document.hidden) this.jumpToEnd();
+    else if (waiting - paceOf(room) > MOST_BEHIND) this.jump();
     else if (!this.timer) this.next();
   }
 
@@ -57,11 +66,26 @@ export class Playback {
     else this.next();
   };
 
-  /** Skips to the newest snapshot. */
+  /** Skips ahead to the newest snapshot, or to a big moment nobody should miss. */
   jump(): void {
+    const show = this.queue.findIndex(showIn);
+    if (show < 0) return this.jumpToEnd();
+    const rest = this.queue.slice(show);
+    this.clear();
+    this.queue = rest;
+    this.next();
+  }
+
+  /** Straight to how things stand. */
+  jumpToEnd(): void {
     const last = this.queue.length ? this.queue.reduce(keepRemark) : null;
     this.clear();
     if (last) this.show(last);
+  }
+
+  /** Is this snapshot already here, waiting its turn? */
+  has(seq: number): boolean {
+    return this.queue.some((room) => room.seq === seq);
   }
 
   clear(): void {

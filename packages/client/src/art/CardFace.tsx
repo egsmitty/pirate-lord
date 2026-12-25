@@ -84,10 +84,21 @@ function NumberFace({ suit, rank }: { suit: Suit; rank: number }) {
       <Drawn stroke={dark ? COLORS.brass : fill} strokeWidth="1.6" opacity={0.75}>
         <path d="M9 72V126Q9 131 14 131H86Q91 131 91 126V72" strokeDasharray="5 3.5" />
       </Drawn>
+      {/* What it is worth to whoever wins it. Not a crown: that marks the winning card. */}
       {rank === 14 && (
-        <Drawn stroke={dark ? COLORS.parchment : COLORS.ink} strokeWidth="2">
-          <path d="M36 132 32 116 42 122 50 113 58 122 68 116 64 132Z" fill={COLORS.brass} />
-        </Drawn>
+        <>
+          <circle
+            cx="50"
+            cy="121"
+            r="14"
+            fill={COLORS.brass}
+            stroke={COLORS.ink}
+            strokeWidth="2.2"
+          />
+          <text x="50" y="125.8" textAnchor="middle" className="card-bonus" fill={COLORS.ink}>
+            {suit === 'jolly' ? '+20' : '+10'}
+          </text>
+        </>
       )}
     </>
   );

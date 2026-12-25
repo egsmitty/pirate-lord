@@ -62,8 +62,9 @@ export function layHand(count: number, screen: Size, landscape: boolean): HandLa
     };
   }
   // 64 x 90 at the smallest screen, growing with the phone.
-  const byHeight = (screen.height * 0.266 - LIFT) / (1 + 46 / 90) / CARD_RATIO;
-  const byWidth = (room - 4 * HAND_GAP) / 5;
+  // A small hand has no second row to leave room for, and may show off its few cards.
+  const byHeight = (screen.height * 0.266 - LIFT) / (count > 5 ? 1 + 46 / 90 : 1) / CARD_RATIO;
+  const byWidth = (room - 4 * HAND_GAP) / (count <= 3 ? 3 : 5);
   const cardWidth = Math.floor(Math.min(96, Math.max(60, Math.min(byHeight, byWidth))));
   const cardHeight = Math.round(cardWidth * CARD_RATIO);
   const peek = Math.round((cardHeight * 46) / 90);

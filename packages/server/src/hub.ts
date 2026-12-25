@@ -216,6 +216,9 @@ export class Hub {
       case 'act':
         room.act(me.id, message.actionId, message.at, message.move);
         return null;
+      case 'skipShow':
+        room.skipShow(me.id, message.seq);
+        return null;
       case 'handOver':
         room.handOver(me.id, message.seat);
         return null;
@@ -285,7 +288,7 @@ export class Hub {
   /** Online only: without it a stranger with the address could play as one of the family. */
   private checkInvited(page: Connection, ask: { passphrase?: string; invite?: string }): void {
     const { passphrase } = this.options;
-    if (passphrase === undefined || this.holdsInvite(page, ask.invite)) return;
+    if (passphrase === undefined || this.holdsInvite(ask.invite)) return;
     const given = ask.passphrase;
     const wait = this.passphraseTries.blocked(page.address);
     if (wait) throw new Refused('tooManyTries', `Too many tries. Wait ${wait} seconds.`);
@@ -296,11 +299,10 @@ export class Hub {
   }
 
   /** Someone at the table showed them the QR code. It stops working once the ship has sailed. */
-  private holdsInvite(page: Connection, invite: string | undefined): boolean {
-    if (invite === undefined || this.codeTries.blocked(page.address)) return false;
-    if (this.rooms.get(invite.trim().toUpperCase())?.inLobby) return true;
-    this.codeTries.spend(page.address);
-    return false;
+  private holdsInvite(invite: string | undefined): boolean {
+    const real = this.rooms.get(invite?.split('/')[0]?.toUpperCase() ?? '')?.invite;
+    // The key is far too long to guess, so wrong ones need no counting.
+    return invite !== undefined && !!real && sameText(invite, real);
   }
 
   // --- Rooms

@@ -1,5 +1,6 @@
 import {
   applyAction,
+  bonusInTrick,
   createGame,
   GHOST,
   info,
@@ -28,6 +29,7 @@ import { Table, type TableActions } from '../table/Table';
 const nothing: TableActions = {
   act: () => Promise.resolve(true),
   hurry() {},
+  skipShow() {},
   note() {},
   leave() {},
   endGame() {},
@@ -100,6 +102,7 @@ function room(
 ): RoomSnapshot {
   return {
     code: 'KTRN',
+    invite: 'KTRN/a1B2c3D4e5F6',
     seq: 1,
     fresh: true,
     gameId: 'scene',
@@ -175,6 +178,11 @@ const scenes: Record<string, () => React.ReactNode> = {
         6,
       ),
     ),
+  captured: () => tookTrick(4, (s) => bonusInTrick(s.trick).pirates > 0),
+  landed: () => tookTrick(4, (s) => mineNow(s) && wonBy(s) === s.bids[0]),
+  broke: () => tookTrick(8, (s) => mineNow(s) && wonBy(s) === s.bids[0]! + 1),
+  chatter6: () => waitingWith(6),
+  chatter8: () => waitingWith(8),
   play4: () =>
     table(
       room(find(4, inRound(5, myTurn(2)), blocked), 4, says(1, 'I got one! Did everyone see?')),
@@ -284,6 +292,31 @@ const scenes: Record<string, () => React.ReactNode> = {
   ),
 };
 
+const wonBy = (state: GameState) => viewFor(state, 0).took[0];
+const mineNow = (state: GameState) => state.tricks.at(-1)!.winner === 0;
+const tookTrick = (seats: number, wanted: (state: GameState) => boolean) =>
+  table(
+    room(
+      find(
+        seats,
+        (s) => s.round > 4 && s.phase === 'trickEnd' && wanted(s),
+        () => true,
+      ),
+      seats,
+    ),
+  );
+const waitingWith = (seats: number) =>
+  table(
+    room(
+      find(
+        seats,
+        inRound(8, (s) => s.phase === 'playing' && s.trick.length === 2 && turnOf(s) !== 0),
+        () => true,
+      ),
+      seats,
+      says(seats - 2, 'Four pirates walk into a round. It is a long and wide speech bubble.'),
+    ),
+  );
 const reveal = (seats: number) =>
   table(
     room(

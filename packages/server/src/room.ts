@@ -17,6 +17,7 @@ import {
   type GameState,
 } from '@pirate/engine';
 import { chatter } from './chatter';
+import { LEARNING } from './protocol';
 import type {
   ErrorCode,
   GameMove,
@@ -30,6 +31,9 @@ import type {
 } from './protocol';
 import type { FinishedSeat, RoomRecord, Seat, Store } from './store';
 import type { Timings } from './timings';
+
+/** Long enough that nobody can guess it. */
+const newKey = (): string => randomBytes(9).toString('base64url');
 
 /** Something the player should be told, in words they can act on. */
 export class Refused extends Error {
@@ -79,6 +83,12 @@ export class Room {
   private watch: NodeJS.Timeout | null = null;
   private nextRoundAt: number | null = null;
   private dropped = false;
+  /** Until when the phones are busy with a big moment, which snapshot brought it, and who had enough. */
+  private showUntil = 0;
+  private showSeq = -1;
+  private readonly skipped = new Set<string>();
+  /** Kept in memory only: after a restart the phones simply show a new QR code. */
+  private key = newKey();
 
   constructor(
     private readonly world: RoomWorld,
@@ -105,6 +115,10 @@ export class Room {
   }
   get inLobby(): boolean {
     return this.state === null;
+  }
+  /** What the QR code carries. Only a table in its lobby can be joined, so only then is there one. */
+  get invite(): string | null {
+    return this.inLobby ? `${this.code}/${this.key}` : null;
   }
   get finished(): boolean {
     return this.state?.phase === 'gameOver';
@@ -262,6 +276,7 @@ export class Room {
     const { gameId } = this.record;
     this.state = null;
     this.record.gameId = null;
+    this.key = newKey();
     this.ready.clear();
     this.nextRoundAt = null;
     this.world.store.together(() => {
@@ -389,6 +404,7 @@ export class Room {
     this.state = state;
     this.events.push(...events, ...(line ? [line] : []));
     this.publish();
+    this.startShow(state, events);
     this.arm();
   }
 
@@ -449,16 +465,17 @@ export class Room {
       }
       case 'playing': {
         const seat = turnOf(state)!;
-        const watch = this.showTime(state);
+        const watch = this.showLeft();
         if (hasGhost(state.config.seats) && seat === GHOST)
           return later(watch + pause(), () => this.commit({ type: 'ghostPlay' }));
         if (this.brainOf(seat)) later(watch + pause(), () => this.botPlay(seat));
         return;
       }
-      case 'trickEnd':
-        return later(this.showTime(state) + timings.hold + timings.sweep, () =>
-          this.commit({ type: 'sweep' }),
-        );
+      case 'trickEnd': {
+        const learning = state.round <= LEARNING.rounds ? timings.learning : 0;
+        const hold = this.showLeft() + timings.hold + learning;
+        return later(hold + timings.sweep, () => this.commit({ type: 'sweep' }));
+      }
       case 'roundEnd': {
         if (this.ready.size > 0 && this.everyoneReady()) return later(0, () => this.goOn());
         const fresh = this.nextRoundAt === null;
@@ -471,12 +488,32 @@ export class Room {
     }
   }
 
-  /** What the phones are showing right now and the table waits for. */
-  private showTime(state: GameState): number {
+  private startShow(state: GameState, events: RoomEvent[]): void {
     const { reveal, lord } = this.world.timings;
     const last = state.trick.at(-1);
-    if (!last) return state.tricks.length ? 0 : reveal;
-    return info(last.card).kind === 'lord' ? lord : 0;
+    const called = events.some((event) => event.type === 'played') && last;
+    const length = events.some((event) => event.type === 'revealed')
+      ? reveal
+      : called && info(called.card).kind === 'lord'
+        ? lord
+        : 0;
+    if (!length) return;
+    // Someone may still be watching the show before this one.
+    this.showUntil = Date.now() + this.showLeft() + length;
+    this.showSeq = this.seq;
+    this.skipped.clear();
+  }
+
+  /** How long somebody here is still watching. */
+  private showLeft(): number {
+    if ([...this.viewers.keys()].every((id) => this.skipped.has(id))) return 0;
+    return Math.max(0, this.showUntil - Date.now());
+  }
+
+  skipShow(profileId: string, seq: number): void {
+    if (seq !== this.showSeq) return;
+    this.skipped.add(profileId);
+    if (this.showLeft() === 0) this.arm();
   }
 
   /** Wakes up when somebody has been away long enough to change what the host can do. */
@@ -562,6 +599,7 @@ export class Room {
     const me = this.seatOf(profileId);
     return {
       code: this.code,
+      invite: this.invite,
       seq: this.seq,
       fresh,
       gameId: this.record.gameId,

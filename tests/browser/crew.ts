@@ -168,7 +168,7 @@ export class Phone {
         ),
         show: document.querySelector('.show') !== null,
         // Nothing can be played while a big moment covers the hand.
-        playable: document.querySelector('.show')
+        playable: document.querySelector('.show, .shield')
           ? []
           : [...document.querySelectorAll('.hand.active .hand-card:not(.dim)')].map((it) =>
               Number((it as HTMLElement).dataset.card),

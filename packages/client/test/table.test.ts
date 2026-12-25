@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { RoomSnapshot } from '@pirate/server/protocol';
+import { CARDS, type SeatResult } from '@pirate/engine';
+import { SHOW, type RoomSnapshot } from '@pirate/server/protocol';
+import { bidSum, stillNeeds, verdict, whyWon } from '../src/app/words';
 import { Playback } from '../src/app/playback';
 import { circle, SEAT } from '../src/table/layout';
 import { CARD_RATIO, fitTrick, LABEL, layHand, LIFT } from '../src/table/layout';
@@ -77,6 +79,95 @@ describe('playback', () => {
     vi.advanceTimersByTime(1700);
     expect(shown.map((room) => room.seq)).toEqual([1, 3]);
     expect(shown[1]!.events).toMatchObject([{ type: 'says', text: 'Bah.' }]);
+  });
+
+  describe('big moments', () => {
+    const LORD = 67;
+    const lord = (seq: number) =>
+      ({
+        ...snapshot(seq, 'played'),
+        view: { trick: [{ seat: 1, card: LORD }] },
+      }) as unknown as RoomSnapshot;
+    const start = () => {
+      const shown: number[] = [];
+      return { shown, playback: new Playback((room) => shown.push(room.seq)) };
+    };
+
+    it('the Pirate Lord waits for the reveal to end, however much follows', () => {
+      const { shown, playback } = start();
+      playback.add(snapshot(1, 'revealed'));
+      playback.add(lord(2));
+      playback.add(snapshot(3));
+      playback.add(snapshot(4, 'played'));
+      expect(shown).toEqual([1]);
+      vi.advanceTimersByTime(SHOW.reveal);
+      expect(shown).toEqual([1, 2]);
+      vi.advanceTimersByTime(SHOW.lord);
+      expect(shown).toEqual([1, 2, 4]);
+    });
+
+    it('skipping the reveal leads to the Pirate Lord, who then gets his time', () => {
+      const { shown, playback } = start();
+      playback.add(snapshot(1, 'revealed'));
+      playback.add(lord(2));
+      playback.jump();
+      playback.add(snapshot(3));
+      expect(shown).toEqual([1, 2]);
+      vi.advanceTimersByTime(SHOW.lord);
+      expect(shown).toEqual([1, 2, 3]);
+    });
+
+    it('a phone that wakes up goes straight to how things stand', () => {
+      const { shown, playback } = start();
+      playback.add(snapshot(1, 'revealed'));
+      playback.add(lord(2));
+      playback.add(snapshot(3));
+      playback.jumpToEnd();
+      expect(shown).toEqual([1, 3]);
+    });
+  });
+});
+
+describe('words', () => {
+  const trick = (...cards: (number | [number, 'pirate' | 'escape'])[]) =>
+    cards.map((it, seat) =>
+      typeof it === 'number' ? { seat, card: it } : { seat, card: it[0], as: it[1] },
+    );
+  const [PARROT_5, PARROT_14, MAP_9, JOLLY_1] = [4, 13, 22, 42];
+  const cards = CARDS.map((it) => it.kind);
+  const [ESCAPE, PIRATE] = [cards.indexOf('escape'), cards.indexOf('pirate')];
+  const [TIGRESS, LORD] = [cards.indexOf('tigress'), cards.indexOf('lord')];
+
+  it('says which rule decided a trick', () => {
+    expect(whyWon(trick(PARROT_5, LORD))).toBe('Pirate Lord beats all');
+    expect(whyWon(trick(PIRATE, LORD))).toBe('+30 each, if exact');
+    expect(whyWon(trick([TIGRESS, 'pirate'], LORD))).toBe('+30 each, if exact');
+    expect(whyWon(trick(PIRATE, [TIGRESS, 'pirate']))).toBe('First Pirate wins');
+    expect(whyWon(trick(JOLLY_1, PIRATE))).toBe('Pirate beats every number');
+    expect(whyWon(trick(PARROT_14, JOLLY_1))).toBe('Highest Jolly Roger: trump!');
+    expect(whyWon(trick(ESCAPE, PARROT_5, MAP_9))).toBe('Highest Parrot');
+    expect(whyWon(trick(ESCAPE, [TIGRESS, 'escape']))).toBe('All Escapes: first one wins');
+  });
+
+  it('says what is still needed, and how the round went', () => {
+    expect([stillNeeds(0, 0), stillNeeds(3, 1), stillNeeds(2, 2), stillNeeds(1, 3)]).toEqual([
+      'Take none',
+      'Need 2 more',
+      'On target: no more!',
+      '2 too many',
+    ]);
+    expect([bidSum(16, 8), bidSum(3, 8), bidSum(8, 8)]).toEqual([
+      '16 bid, only 8 to win',
+      '3 bid, 8 to win',
+      '8 bid, 8 to win',
+    ]);
+    const round = (bid: number, took: number, points: number) =>
+      verdict({ bid, took, points } as SeatResult);
+    expect(round(2, 2, 40)).toBe('Spot on! +40');
+    expect(round(0, 0, 60)).toBe('Not a single trick! +60');
+    expect(round(2, 3, -10)).toBe('So close! 1 trick off');
+    expect(round(1, 4, -30)).toBe('Overboard! −30');
+    expect(round(4, 1, -30)).toBe('Run aground! −30');
   });
 });
 

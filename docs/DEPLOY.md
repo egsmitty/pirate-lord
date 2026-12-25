@@ -59,7 +59,8 @@ You make the account; everything else is commands in this folder.
    fly deploy --ha=false
    ```
 
-6. Open the address, make a profile and start a table. Send the family the link and the passphrase.
+6. Open the address, make a profile and start a table. Send the family the link and the passphrase,
+   or let them scan the table's QR code, which lets them in without it until the game starts.
 
 **Updating:** `fly deploy --ha=false` again. Games in progress carry on; phones reconnect and reload
 by themselves.

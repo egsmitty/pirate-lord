@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { info } from '@pirate/engine';
 import { SHOW, type RoomSnapshot } from '@pirate/server/protocol';
 
@@ -16,15 +16,33 @@ export function showIn(room: RoomSnapshot): Kind | null {
   return null;
 }
 
-/** Which show is on, and how to end it early. It ends by itself too. */
-export function useShow(room: RoomSnapshot): [Kind | null, () => void] {
-  const [seen, setSeen] = useState(-1);
+/** A finger already on its way down must not skip a show nobody has seen yet. */
+const TOO_SOON = 500;
+/** After skipping, the second half of a double tap must not land on a card. */
+const SHIELD = 350;
+
+/** Which show is on, how to end it early, and whether taps should still be caught. */
+export function useShow(room: RoomSnapshot, onSkip: (seq: number) => void) {
+  const [seen, setSeen] = useState<RoomSnapshot | null>(null);
+  const [shield, setShield] = useState(false);
+  const since = useRef(0);
   const kind = showIn(room);
-  const { seq } = room;
   useEffect(() => {
     if (!kind) return;
-    const timer = setTimeout(() => setSeen(seq), SHOW[kind]);
+    since.current = Date.now();
+    const timer = setTimeout(() => setSeen(room), SHOW[kind]);
     return () => clearTimeout(timer);
-  }, [kind, seq]);
-  return [seen === seq ? null : kind, () => setSeen(seq)];
+  }, [kind, room]);
+  useEffect(() => {
+    if (!shield) return;
+    const timer = setTimeout(() => setShield(false), SHIELD);
+    return () => clearTimeout(timer);
+  }, [shield]);
+  const skip = () => {
+    if (Date.now() - since.current < TOO_SOON) return;
+    setSeen(room);
+    setShield(true);
+    onSkip(room.seq);
+  };
+  return { show: seen === room ? null : kind, skip, shield };
 }

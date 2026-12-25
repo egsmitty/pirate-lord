@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { CHARACTERS } from '@pirate/bots/characters';
 import { GHOST, STRINGS } from '@pirate/engine';
 import type { RoomSnapshot } from '@pirate/server/protocol';
@@ -25,23 +26,30 @@ export function Opponents({
       room={room}
       seat={seat}
       spot={spot}
-      says={speech?.seat === seat ? speech.text : null}
+      says={landscape && speech?.seat === seat ? speech.text : null}
     />
   );
   if (!landscape) {
     const twoRows = others.length > 3;
     const perRow = twoRows ? Math.ceil(others.length / 2) : others.length;
+    // It sits above everybody, over the title bar, and points down at the speaker.
+    const place = speech ? others.indexOf(speech.seat) : -1;
+    const column = place < 0 ? -1 : place % perRow;
     return (
       <section
-        className={`opponents ${twoRows ? 'two-rows' : ''}`}
+        className={`opponents ${twoRows ? 'two-rows' : ''} ${perRow > 3 ? 'dense' : ''}`}
         style={{ gridTemplateColumns: `repeat(${perRow}, minmax(0, 1fr))` }}
         aria-label="Other players"
       >
-        {others.map((seat, i) =>
-          chip(
-            seat,
-            `${i % perRow >= perRow / 2 ? 'late' : ''} ${twoRows && i >= perRow ? 'low' : ''}`,
-          ),
+        {others.map((seat) => chip(seat, ''))}
+        {speech && column >= 0 && (
+          <q
+            className="speech"
+            role="status"
+            style={{ '--tail': `${((column + 0.5) / perRow) * 100}%` } as CSSProperties}
+          >
+            <b>{chipName(room, speech.seat)}:</b> {speech.text}
+          </q>
         )}
       </section>
     );
@@ -61,6 +69,11 @@ export function Opponents({
     </>
   );
 }
+
+const chipName = (room: RoomSnapshot, seat: number): string => {
+  const it = room.seats[seat];
+  return it?.kind === 'bot' ? CHARACTERS[it.character].short : (it?.name ?? STRINGS.ghost);
+};
 
 function Chip({
   room,
@@ -88,7 +101,7 @@ function Chip({
   const bid = view.bids[seat];
   const bidding = view.phase === 'bidding';
   const state = !it.present && it.kind === 'person' && !it.standIn ? 'away' : '';
-  const name = it.kind === 'bot' ? CHARACTERS[it.character].short : it.name;
+  const name = chipName(room, seat);
   return (
     <div className={`chip ${turn ? 'turn' : ''} ${state} ${spot}`} data-seat={seat}>
       <Portrait face={faceOf(it)} />
@@ -112,8 +125,12 @@ function Chip({
         ) : (
           bid !== null &&
           bid !== undefined && (
-            <b key="shown" className="shown" aria-label={`Took ${took}, bid ${bid}`}>
-              {took}/{bid}
+            <b key="shown" className="shown" aria-label={`Won ${took}`}>
+              <span className="word">won </span>
+              <svg viewBox="0 0 12 16" aria-hidden>
+                <path d="M1.5 1.5H10.5V14.5H1.5Z" />
+              </svg>
+              {took}
             </b>
           )
         )}

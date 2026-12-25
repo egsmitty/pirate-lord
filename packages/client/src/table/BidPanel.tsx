@@ -13,6 +13,9 @@ export function BidPanel({ room, onBid }: { room: RoomSnapshot; onBid: (bid: num
   return (
     <section className="bid" aria-label="Your bid">
       <h2>{locked ? `You bid ${mine}` : 'How many tricks will you take?'}</h2>
+      {view.round <= 2 && (
+        <p className="lesson">A trick = one card from everyone; best card wins.</p>
+      )}
       <div className="numbers" role="radiogroup" aria-label="Tricks" data-wide={view.dealt > 5}>
         {Array.from({ length: view.dealt + 1 }, (_, bid) => (
           <button
@@ -29,7 +32,7 @@ export function BidPanel({ room, onBid }: { room: RoomSnapshot; onBid: (bid: num
       <div className="bid-foot">
         <p>
           {choice === null && !locked
-            ? 'Tap a number'
+            ? 'Guess exactly how many tricks you’ll win'
             : locked
               ? `Waiting for ${waiting.length > 2 ? `${waiting.length} more` : waiting.join(' and ')}. You can still change it.`
               : bidWorth(choice!, view.dealt)}
@@ -38,9 +41,7 @@ export function BidPanel({ room, onBid }: { room: RoomSnapshot; onBid: (bid: num
           {locked ? 'Locked in' : 'Lock it in'}
         </Button>
       </div>
-      {!locked && (
-        <p className="bid-warning">Yours may be the last bid, and then it can’t be undone.</p>
-      )}
+      {!locked && <p className="bid-warning">You can change it until everyone has bid.</p>}
     </section>
   );
 }

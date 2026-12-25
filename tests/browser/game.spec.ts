@@ -47,12 +47,15 @@ test('all bids at the same moment', async ({ phone }) => {
     await page.locator('.numbers').getByText('1', { exact: true }).tap();
   }
   await Promise.all(crew.map((it) => it.button('Lock it in').tap()));
-  for (const { page } of crew) {
-    await expect(page.locator('.table-bar small')).toHaveText('Bids 4 for 1 trick');
-    await expect(page.locator('.reveal .coin')).toHaveText(['1', '1', '1', '1']);
-    await expect(page.locator('.chip .shown')).toHaveText(['0/1', '0/1', '0/1']);
-    await expect(page.locator('.chip .coin')).toHaveText(['1', '1', '1']);
-  }
+  // All phones together: the reveal is gone after a few seconds.
+  await Promise.all(
+    crew.map(async ({ page }) => {
+      await expect(page.locator('.reveal .coin')).toHaveText(['1', '1', '1', '1']);
+      await expect(page.locator('.table-bar small')).toHaveText('4 bid, only 1 to win');
+      await expect(page.locator('.chip .shown')).toHaveText(['won 0', 'won 0', 'won 0']);
+      await expect(page.locator('.chip .coin')).toHaveText(['1', '1', '1']);
+    }),
+  );
 });
 
 test('a double tap plays one card, and one tap plays none', async ({ phone }) => {
@@ -125,7 +128,7 @@ test('the line drops during bidding', async ({ phone }) => {
   await expect(ana.page.locator('.bid h2')).toHaveText('You bid 0');
   await ben.bid(1);
   for (const { page } of crew)
-    await expect(page.locator('.table-bar small')).toHaveText('Bids 1 for 1 trick');
+    await expect(page.locator('.table-bar small')).toHaveText('1 bid, 1 to win');
 });
 
 test('a fresh browser takes the seat back by tapping the name', async ({ phone }) => {
@@ -144,7 +147,7 @@ test('a fresh browser takes the seat back by tapping the name', async ({ phone }
   await expect(other.page.getByText('You’re playing on another screen')).toBeVisible();
   await ben.bid(0);
   await ana.bid(0);
-  await expect(ben.page.locator('.table-bar small')).toHaveText('Bids 0 for 2 tricks');
+  await expect(ben.page.locator('.table-bar small')).toHaveText('0 bid, 2 to win');
 });
 
 test('the server is killed and started again', async ({ phone, server }) => {
@@ -234,16 +237,40 @@ test('online, whoever scans the code at the table needs no passphrase', async ({
   await ana.page.getByLabel('Family passphrase').fill('kraken soup');
   await ana.signUp();
   const code = await ana.create();
-  const ben = await phone('Ben', `/j/${code}`);
+  const link = (await ana.page.locator('.qr').getAttribute('data-link'))!;
+  expect(link).toContain(`/j/${code}/`);
+  const ben = await phone('Ben', new URL(link).pathname);
+  await ben.button('I’m new here').tap();
+  await expect(ben.page.getByLabel('Your name')).toBeVisible();
   await expect(ben.page.getByLabel('Family passphrase')).toBeHidden();
   await ben.signUp();
   await expect(ana.page.locator('.ship li')).toHaveCount(2);
   // An old code is worth nothing: it asks after all.
-  const cleo = await phone('Cleo', '/j/ZZZZ');
+  const cleo = await phone('Cleo', '/j/ZZZZ/a1B2c3D4e5F6');
   await cleo.button('I’m new here').tap();
   await cleo.page.getByLabel('Your name').fill('Cleo');
   await cleo.button('Climb aboard').tap();
   await expect(cleo.page.getByLabel('Family passphrase')).toBeVisible();
+});
+
+test('a double tap on the reveal skips it and plays nothing', async ({ phone }) => {
+  const { crew } = await setSail(phone, ['Ana', 'Ben']);
+  const [ana, ben] = crew as [Phone, Phone];
+  const [card] = (await ana.read()).cards;
+  const box = (await ana.page.locator(`[data-card="${card}"]`).boundingBox())!;
+  const tap = () => ana.page.touchscreen.tap(box.x + box.width / 2, box.y + 20);
+  await ana.bid(1);
+  await tap(); // The card is lifted, ready for a second tap.
+  await ben.bid(0);
+  await expect(ana.page.locator('.show')).toBeVisible();
+  await tap(); // Too soon to be meant.
+  await expect(ana.page.locator('.show')).toBeVisible();
+  await ana.page.waitForTimeout(700);
+  await tap();
+  await tap();
+  await expect(ana.page.locator('.show')).toBeHidden();
+  expect((await ana.read()).cards).toEqual([card]);
+  await expect(ana.page.locator(`[data-card="${card}"]`)).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('landscape: a game against bots', async ({ phone }) => {

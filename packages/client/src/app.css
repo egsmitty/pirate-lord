@@ -983,11 +983,17 @@ h3 {
   background: var(--parrot);
 }
 .two-rows .chip {
-  column-gap: 4px;
-  padding: 2px 4px 2px 2px;
+  column-gap: 2px;
+  padding: 2px;
 }
 .two-rows .chip-facts {
   gap: 2px;
+  font-size: 12px;
+}
+.two-rows .chip .coin {
+  min-width: 18px;
+  height: 18px;
+  margin: 0 0 -5px -6px;
   font-size: 12px;
 }
 .two-rows .portrait {
@@ -1022,6 +1028,34 @@ h3 {
 .chip .coin.bust {
   background: radial-gradient(circle at 35% 28%, #f3b0a0, #cf5a43 48%, #8e2616);
   color: #fff;
+}
+.shown svg {
+  display: none;
+}
+.dense .shown .word {
+  display: none;
+}
+.dense .chip-facts .shown svg {
+  display: inline-block;
+  width: 8px;
+  margin-right: 4px;
+  fill: currentcolor;
+  stroke: none;
+  rotate: 12deg;
+}
+/* Three across a narrow phone leave no room for the word either, nor does a phone on its side. */
+@media (width < 390px), (orientation: landscape) {
+  .shown .word {
+    display: none;
+  }
+  .chip-facts .shown svg {
+    display: inline-block;
+    width: 9px;
+    margin-right: 4px;
+    fill: currentcolor;
+    stroke: none;
+    rotate: 12deg;
+  }
 }
 .chip.turn {
   background: var(--brass);
@@ -1075,31 +1109,38 @@ h3 {
   content: '';
   transform: rotate(45deg);
 }
-.opponents .chip.late .speech {
-  right: calc(100% + 4px);
-  left: auto;
-}
-.opponents .chip.late .speech::before {
-  right: -7px;
-  left: auto;
-  transform: rotate(225deg);
-}
-.two-rows .chip.low .speech {
+/* Over the title bar: there it hides no bid and no played card. */
+.opponents .speech {
   top: auto;
-  bottom: 1px;
+  right: 6px;
+  bottom: calc(100% + 1px);
+  left: 6px;
+  width: auto;
+  max-width: none;
+  min-height: 0;
+  padding: 3px 10px;
+  font-size: 15px;
+  line-height: 1.05;
+  text-align: center;
 }
-.two-rows .chip.low .speech::before {
+.speech b {
+  font: 700 13px var(--text);
+}
+.opponents .speech::before {
   top: auto;
-  bottom: 12px;
+  bottom: -8px;
+  left: calc(var(--tail) - 6px);
+  transform: rotate(-45deg);
 }
 .rail .speech {
   top: calc(100% + 6px);
   right: auto;
   left: 0;
-  width: 116px;
+  width: 104px;
   min-height: 0;
-  padding: 4px 7px;
-  font-size: 15px;
+  padding: 4px 6px;
+  font-size: 14px;
+  line-height: 1.05;
 }
 .rail.right .speech {
   right: 0;
@@ -1146,6 +1187,9 @@ h3 {
   border-radius: 7px;
 }
 .trick .label {
+  /* Above the gold ring of the winning card. */
+  position: relative;
+  z-index: 1;
   overflow: hidden;
   height: 16px;
   font-size: 13px;
@@ -1188,6 +1232,23 @@ h3 {
   opacity: 0;
   transition: opacity 0.2s 1.3s;
 }
+.captured {
+  position: absolute;
+  top: 42%;
+  right: -7px;
+  left: -7px;
+  z-index: 3;
+  padding: 1px 0;
+  border: 2px solid var(--ink);
+  border-radius: 5px;
+  background: var(--coral);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  rotate: -12deg;
+  animation: slam 0.3s ease-out backwards;
+}
 .as {
   position: absolute;
   right: 3px;
@@ -1201,21 +1262,6 @@ h3 {
   font-weight: 700;
   line-height: 1.3;
   text-align: center;
-}
-.won-by {
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  z-index: 3;
-  padding: 3px 14px;
-  border: 2.4px solid var(--ink);
-  border-radius: 20px;
-  background: var(--parchment);
-  color: var(--ink);
-  font-weight: 700;
-  white-space: nowrap;
-  transform: translateX(-50%);
-  animation: pop 0.2s 0.25s ease-out backwards;
 }
 .hand-over {
   position: absolute;
@@ -1247,6 +1293,36 @@ h3 {
 .strip-me b {
   color: var(--brass);
 }
+.strip-me .made {
+  color: #7ddc9a;
+}
+.strip-me .bust {
+  color: #ff9b84;
+}
+.strip-me .coin.made {
+  box-shadow: 0 0 0 2px #7ddc9a;
+  color: var(--ink);
+}
+.strip-me .coin.bust {
+  background: radial-gradient(circle at 35% 28%, #f3b0a0, #cf5a43 48%, #8e2616);
+  color: #fff;
+}
+.strip-me.says {
+  gap: 8px;
+  font-size: 13px;
+}
+.strip-me .why {
+  font-size: 12px;
+}
+.strip-me .needs {
+  font-weight: 700;
+}
+.strip-me.on .made {
+  color: #14502f;
+}
+.strip-me.on .bust {
+  color: #85200f;
+}
 .strip-me.on {
   background: var(--brass);
   color: var(--ink);
@@ -1254,9 +1330,22 @@ h3 {
 .strip-me.on b {
   color: inherit;
 }
-.strip-me.on strong {
+.strip-me.says strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
   flex: 1;
   font-size: 15px;
+}
+
+.strip-me.landed {
+  background: #2f8f5b;
+  color: #fff;
+  animation: landed 0.8s;
+}
+.strip-me.broke {
+  background: var(--coral);
+  color: #fff;
+  animation: wobble 0.4s;
 }
 
 .hand {
@@ -1370,6 +1459,11 @@ h3 {
   font-size: 22px;
   font-weight: 700;
 }
+.lesson {
+  font-size: 14px;
+  line-height: 1.2;
+  text-align: center;
+}
 .bid-foot {
   display: flex;
   align-items: center;
@@ -1442,6 +1536,35 @@ h3 {
 /* --- Scores ------------------------------------------------------------------------------------------ */
 .round-card .sheet-body {
   padding: 4px 8px;
+}
+.round-card h2 {
+  font-size: 23px;
+}
+.round-card.exact h2 {
+  color: #17553a;
+  transform-origin: left;
+  animation: slam 0.3s 0.15s ease-out backwards;
+}
+.round-card button {
+  white-space: nowrap;
+}
+.best-round {
+  padding: 2px 2px 5px;
+  font-size: 14px;
+}
+.cheer {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  pointer-events: none;
+}
+.cheer .doubloon {
+  grid-area: 1 / 1;
+  margin-bottom: 40vh;
+  animation-duration: 1s;
 }
 .round-card table {
   width: 100%;
@@ -1654,7 +1777,7 @@ h3 {
   display: grid;
   align-content: center;
   width: 100%;
-  height: 58px;
+  height: 70px;
   margin-top: 4px;
   border: 2.4px solid var(--ink);
   border-radius: 8px 8px 0 0;
@@ -1663,16 +1786,29 @@ h3 {
   font-weight: 700;
 }
 .steps3 .step1 span:last-child {
-  height: 84px;
+  height: 92px;
   background: var(--brass);
   color: var(--ink);
   text-shadow: none;
 }
 .steps3 .step3 span:last-child {
-  height: 46px;
+  height: 58px;
 }
 .steps3 span b {
   font: 400 24px/1 var(--title);
+}
+.podium-actions {
+  position: sticky;
+  bottom: -16px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: -4px;
+  padding: 8px 0;
+  background: var(--parchment);
+}
+.podium-actions .main {
+  grid-column: 1 / -1;
 }
 .others li {
   display: grid;
@@ -1779,6 +1915,15 @@ h3 {
   }
   .qr {
     width: 104px;
+  }
+  .round-card .why {
+    display: none;
+  }
+  .podium-actions {
+    grid-template-columns: 1fr 1fr 1fr;
+  }
+  .podium-actions .main {
+    grid-column: auto;
   }
   .screen.podium {
     flex-wrap: wrap;
@@ -1951,6 +2096,23 @@ h3 {
     transform: translate(var(--x), 6px);
   }
 }
+@keyframes landed {
+  40% {
+    box-shadow: 0 0 0 7px rgb(125 220 154 / 65%);
+    scale: 1.03;
+  }
+}
+@keyframes wobble {
+  25% {
+    transform: translateX(-7px) rotate(-1deg);
+  }
+  50% {
+    transform: translateX(6px) rotate(1deg);
+  }
+  75% {
+    transform: translateX(-3px);
+  }
+}
 @keyframes spin {
   to {
     rotate: 1turn;
@@ -2088,9 +2250,11 @@ h3 {
   animation: flip 0.5s ease-out backwards;
 }
 .reveal li > span:last-child {
+  position: relative;
+  z-index: 1;
   overflow: hidden;
   max-width: 100%;
-  margin-top: 4px;
+  margin-top: 8px;
   font-size: 14px;
   font-weight: 700;
   line-height: 1.2;
@@ -2110,14 +2274,13 @@ h3 {
   animation: chosen 0.5s 3.3s 2;
 }
 .course {
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-  max-width: 176px;
+  /* The dial sits exactly in the middle, or it would point past people. */
+  position: relative;
   text-align: center;
   animation: fade 0.4s 2.3s backwards;
 }
 .course svg {
+  display: block;
   width: 92px;
 }
 .course circle {
@@ -2141,6 +2304,10 @@ h3 {
   fill: var(--parchment);
 }
 .course p {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: calc(50% - 88px);
+  width: 176px;
   display: grid;
   gap: 1px;
   font-size: 15px;
@@ -2155,12 +2322,44 @@ h3 {
   font: italic 400 16px / 1.2 var(--flavor);
 }
 @media (orientation: landscape) {
-  .course {
-    grid-template-columns: auto 1fr;
-    align-items: center;
-    max-width: 290px;
-    text-align: left;
+  .course svg {
+    width: 64px;
   }
+  .course p {
+    top: 50%;
+    left: calc(100% + 10px);
+    width: 160px;
+    text-align: left;
+    translate: 0 -50%;
+  }
+}
+.fill {
+  position: absolute;
+  inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+.skip {
+  position: absolute;
+  top: calc(4px + env(safe-area-inset-top));
+  right: calc(4px + env(safe-area-inset-right));
+  z-index: 3;
+  min-width: 56px;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--parchment);
+  font-size: 15px;
+  opacity: 0.75;
+}
+/* It always has the focus, so a frame around it would only be in the way. */
+.skip:focus-visible {
+  outline: 0;
+  text-decoration: underline;
+}
+.shield {
+  position: fixed;
+  inset: 0;
+  z-index: 24;
 }
 
 .lord-show {
@@ -2230,6 +2429,27 @@ h3 {
   background: radial-gradient(circle at 35% 28%, #fff0bd, #edc25c 48%, #b98525);
   opacity: 0;
   animation: fly 1.5s ease-out;
+}
+
+@media (orientation: landscape) {
+  .lord-show {
+    grid-template-columns: 42% 58%;
+  }
+  .rays {
+    left: calc(21% - 110vmax);
+  }
+  .lord-figure {
+    width: min(32vw, 74vh);
+    margin: 0;
+  }
+  .lord-show p {
+    grid-area: 1 / 2;
+    align-self: center;
+    margin: 0;
+  }
+  .lord-show strong {
+    font-size: min(9vw, 19vh);
+  }
 }
 
 /* Special cards land with a flourish that is over before the next card. */

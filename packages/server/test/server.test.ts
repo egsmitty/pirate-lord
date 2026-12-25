@@ -22,6 +22,8 @@ const FAST = {
   hostGrace: 80,
 };
 
+/** Everything goes in here, and is removed after each test. */
+let root: string;
 let folder: string;
 let store: Store;
 let server: Awaited<ReturnType<typeof startServer>>;
@@ -35,12 +37,12 @@ const shutDown = async () => {
   store.close();
 };
 beforeEach(async () => {
-  folder = mkdtempSync(join(tmpdir(), 'pirate-'));
+  root = folder = mkdtempSync(join(tmpdir(), 'pirate-'));
   await launch();
 });
 afterEach(async () => {
   await shutDown();
-  rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
+  rmSync(root, { recursive: true, force: true, maxRetries: 5 });
 });
 
 const NAMES = ['Ana', 'Ben', 'Cleo', 'Dov'];
@@ -119,33 +121,24 @@ describe('signing in', () => {
     const ana = await Phone.open(server.port);
     await ana.ask('signUp', { name: 'Ana', avatar: 'cat', passphrase: 'Kraken Soup' });
     await ana.ask('createRoom', { vsBots: true });
-    const { code } = ana.room!;
+    const code = ana.room!.code;
+    const invite = ana.room!.invite!;
+    expect(invite).toMatch(new RegExp(`^${code}/[\\w-]{12}$`));
     const ben = await Phone.open(server.port);
     const me = { name: 'Ben', avatar: 'crab' } as const;
-    await expect(ben.ask('signUp', { ...me, invite: 'ZZZZ' })).rejects.toMatchObject({
-      code: 'wrongPassphrase',
-    });
-    await ben.ask('signUp', { ...me, invite: code.toLowerCase() });
+    // The four letters alone could be guessed, so they are not enough.
+    for (const wrong of [code, `${code}/`, `${code}/undefined`, 'ZZZZ/null', ''])
+      await expect(ben.ask('signUp', { ...me, invite: wrong })).rejects.toMatchObject({
+        code: 'wrongPassphrase',
+      });
+    await ben.ask('signUp', { ...me, invite });
     await ben.ask('joinRoom', { code });
     await ana.ask('start', {});
+    expect(ana.room!.invite).toBeNull();
     const late = await Phone.open(server.port);
-    await expect(late.ask('signIn', { name: 'Ben', invite: code })).rejects.toMatchObject({
+    await expect(late.ask('signIn', { name: 'Ben', invite })).rejects.toMatchObject({
       code: 'wrongPassphrase',
     });
-  });
-
-  it('online, guessing codes is limited too', async () => {
-    await shutDown();
-    await launch({ passphrase: 'Kraken Soup' });
-    const ana = await Phone.open(server.port);
-    await ana.ask('signUp', { name: 'Ana', avatar: 'cat', passphrase: 'Kraken Soup' });
-    await ana.ask('createRoom', { vsBots: false });
-    const thief = await Phone.open(server.port);
-    for (let i = 0; i < 10; i++)
-      await expect(thief.ask('signIn', { name: 'Ana', invite: 'ZZZZ' })).rejects.toBeTruthy();
-    await expect(
-      thief.ask('signIn', { name: 'Ana', invite: ana.room!.code }),
-    ).rejects.toMatchObject({ code: 'wrongPassphrase' });
   });
 
   it('online, many wrong passphrases at the same moment do not slip past the limit', async () => {
@@ -303,6 +296,67 @@ describe('playing', () => {
     await autoplay(phones, (phone) => phone.room?.view?.phase === 'roundEnd');
     await phones[0]!.until((room) => (room?.nextInMs ?? 0) > 0);
     await phones[0]!.until((room) => room?.view?.round === 2);
+  });
+});
+
+describe('the big moments', () => {
+  const REVEAL = 700;
+  const bids = async (phones: Phone[]) => {
+    for (const [i, phone] of phones.entries()) {
+      const { gameId, view } = phone.room!;
+      await phone.ask('act', {
+        actionId: `bid${i}`,
+        at: { gameId: gameId!, round: view!.round, phase: 'bidding', trick: 0 },
+        move: { type: 'bid', bid: 0 },
+      });
+    }
+  };
+  const shown = (phone: Phone) =>
+    phone.messages.find(
+      (it) => it.type === 'room' && it.room.events.some(({ type }) => type === 'revealed'),
+    ) as { room: RoomSnapshot } | undefined;
+  const cardOut = (room: RoomSnapshot | null) =>
+    (room?.view?.trick.length ?? 0) > 0 || (room?.view?.tricks.length ?? 0) > 0;
+  /** A table where a bot leads the first round. */
+  const botLeads = async (people: number) => {
+    for (;;) {
+      await shutDown();
+      folder = mkdtempSync(join(folder, 'next-'));
+      await launch({ timings: { ...FAST, reveal: REVEAL } });
+      const phones = await table(people, 2);
+      await bids(phones);
+      await phones[0]!.until(() => shown(phones[0]!) !== undefined);
+      if (phones[0]!.room!.view!.order[0]! >= people) return phones;
+    }
+  };
+
+  it('bots wait until the bids have been seen, but no longer when everybody skips', async () => {
+    const patient = await botLeads(1);
+    let since = Date.now();
+    await patient[0]!.until(cardOut);
+    expect(Date.now() - since).toBeGreaterThan(REVEAL - 150);
+
+    const [ana, ben] = (await botLeads(2)) as [Phone, Phone];
+    since = Date.now();
+    const { seq } = shown(ana)!.room;
+    await ana.ask('skipShow', { seq });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(cardOut(ana.room)).toBe(false); // Ben is still watching.
+    await ben.ask('skipShow', { seq });
+    await ana.until(cardOut);
+    expect(Date.now() - since).toBeLessThan(REVEAL - 100);
+  });
+
+  it('a phone that blinks on and off does not make the table wait again', async () => {
+    const [ana, ben] = (await botLeads(2)) as [Phone, Phone];
+    const since = Date.now();
+    const blink = setInterval(() => {
+      void ben.ask('presence', { here: false });
+      void ben.ask('presence', { here: true });
+    }, 200);
+    await ana.until(cardOut);
+    clearInterval(blink);
+    expect(Date.now() - since).toBeLessThan(REVEAL + 400);
   });
 });
 

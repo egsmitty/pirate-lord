@@ -10,9 +10,11 @@ import { Picture } from '../art/ink';
 import { Portrait } from '../art/Portrait';
 import { Emblem } from '../art/scenes';
 
+const SAILED = 'That table has already sailed. With the passphrase you can start another.';
+
 /** Who are you? Tap your name, or join the crew. */
 export function SignIn() {
-  const { welcome, invite } = useApp();
+  const { welcome, invite, inviteKey } = useApp();
   const crew = welcome?.crew ?? [];
   const [joining, setJoining] = useState(false);
   /** Who is waiting for the family passphrase. */
@@ -22,9 +24,10 @@ export function SignIn() {
     try {
       await app.signIn(name, passphrase);
     } catch (error) {
-      if (error instanceof NetError && error.code === 'wrongPassphrase')
+      if (error instanceof NetError && error.code === 'wrongPassphrase') {
+        if (inviteKey && !passphrase) app.note(SAILED);
         setAsking({ name, wrong: passphrase !== undefined });
-      else app.note((error as Error).message);
+      } else app.note((error as Error).message);
     }
   };
   return (
@@ -51,7 +54,7 @@ export function SignIn() {
       )}
       {isNew && (
         <NewProfile
-          passphrase={(welcome?.passphrase ?? false) && !invite}
+          passphrase={(welcome?.passphrase ?? false) && !inviteKey}
           first={AVATARS.find((it) => !crew.some(({ avatar }) => avatar === it)) ?? 'parrot'}
           onBack={crew.length ? () => setJoining(false) : undefined}
           onKnown={(name) => void signIn(name)}
@@ -111,8 +114,9 @@ function NewProfile({
     try {
       await app.signUp(name, avatar, passphrase ? phrase : '');
     } catch (problem) {
-      setError((problem as Error).message);
-      if (problem instanceof NetError && problem.code === 'wrongPassphrase') setExpired(true);
+      const refused = problem instanceof NetError && problem.code === 'wrongPassphrase';
+      setError(refused && !passphrase ? SAILED : (problem as Error).message);
+      if (refused) setExpired(true);
       setKnown(problem instanceof NetError && problem.code === 'nameTaken');
     }
     setBusy(false);

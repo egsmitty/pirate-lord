@@ -6,7 +6,7 @@ import { AVATARS, type ClientMessage } from './protocol';
 const id = z.string().min(1).max(64);
 const seat = z.number().int().min(0).max(7);
 const passphrase = z.string().max(200).optional();
-const invite = z.string().max(20).optional();
+const invite = z.string().max(60).optional();
 const bot = { character: z.enum(CHARACTER_IDS), level: z.enum(LEVELS as ['deckhand']) };
 const plain = <T extends string>(type: T) => z.object({ type: z.literal(type), id });
 
@@ -68,6 +68,7 @@ const message = z.discriminatedUnion('type', [
       z.object({ type: z.literal('next') }),
     ]),
   }),
+  z.object({ type: z.literal('skipShow'), id, seq: z.number() }),
   z.object({ type: z.literal('handOver'), id, seat }),
   plain('endGame'),
   plain('playAgain'),

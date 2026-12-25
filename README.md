@@ -14,7 +14,8 @@ npm run lan
 On Windows you can also double-click `Pirate Lord.cmd`, which does both and opens the game
 in a window the size of an iPhone 16.
 
-Scan the QR code with every phone, or type the address it shows.
+Scan the QR code with every phone, or type the address it shows. Every table has a QR code of its own
+that leads straight to it.
 
 - Keep the computer awake and plugged in while you play.
 - The first time, Windows asks about the firewall: allow Node on **private** networks.

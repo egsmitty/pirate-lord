@@ -37,6 +37,9 @@
 .card-name {
   font: 400 19px var(--title);
 }
+.card-bonus {
+  font: 700 13.5px var(--text);
+}
 .card-help {
   font: 700 8.8px var(--text);
 }

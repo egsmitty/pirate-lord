@@ -28,7 +28,9 @@ export function Lobby({ room }: { room: RoomSnapshot }) {
   const [open, setOpen] = useState<string | null>(null);
   const [moving, setMoving] = useState(false);
   const host = room.host === room.me;
-  const link = inviteLink(room.code, welcome?.shareUrl ?? null);
+  // The QR code and Share carry a secret that lets people straight in; the short one is for typing.
+  const address = inviteLink(room.code, welcome?.shareUrl ?? null);
+  const link = inviteLink(room.invite ?? room.code, welcome?.shareUrl ?? null);
   const change = (ask: Parameters<typeof app.try<'lobby'>>[1]['change']) =>
     void app.try('lobby', { change: ask });
   // A sheet follows its pirate, also when they move to another seat.
@@ -75,7 +77,7 @@ export function Lobby({ room }: { room: RoomSnapshot }) {
             <p>
               <strong>Scan to join.</strong> Or open:
             </p>
-            <p className="address">{link}</p>
+            <p className="address">{address}</p>
             {'share' in navigator && (
               <Button
                 onClick={() =>
@@ -325,6 +327,7 @@ function Qr({ text }: { text: string }) {
   return (
     <svg
       className="qr"
+      data-link={text}
       viewBox={`-3 -3 ${size + 6} ${size + 6}`}
       role="img"
       aria-label="QR code with the link to this table"

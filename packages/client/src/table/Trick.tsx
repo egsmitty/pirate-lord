@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef } from 'react';
-import { cardName, info, type FinishedTrick, type Play } from '@pirate/engine';
-import { SHOW, type RoomSnapshot } from '@pirate/server/protocol';
+import { actsAs, cardName, info, type FinishedTrick, type Play } from '@pirate/engine';
+import { extraHold, SHOW, type RoomSnapshot } from '@pirate/server/protocol';
 import { calm, useSize } from '../app/device';
 import { Sheet } from '../app/ui';
+import { whyWon } from '../app/words';
 import { CardFace } from '../art/CardFace';
 import { CardEffect } from './BigMoments';
 import { fitTrick } from './layout';
@@ -22,6 +23,8 @@ export function Trick({ room }: { room: RoomSnapshot }) {
   const { columns, cardWidth } = fitTrick(view.order.length, size);
   const over = view.phase === 'trickEnd';
   const shown = useRef(new Set<string>());
+  const lordWins = over && view.trick.some((play) => actsAs(play) === 'lord');
+  const stampAfter = (showIn(room) === 'lord' ? SHOW.lord : 0) + 300;
 
   // Fly each new card in from its player, and a finished trick out to its winner.
   useLayoutEffect(() => {
@@ -44,7 +47,7 @@ export function Trick({ room }: { room: RoomSnapshot }) {
       );
     }
     if (!over) return;
-    const late = showIn(room) === 'lord' ? SHOW.lord : 0;
+    const late = (showIn(room) === 'lord' ? SHOW.lord : 0) + extraHold(view.round);
     const to = spotOf(view.tricks.at(-1)!.winner, view.me);
     if (!to) return;
     for (const card of area.querySelectorAll<HTMLElement>('[data-played]')) {
@@ -59,7 +62,6 @@ export function Trick({ room }: { room: RoomSnapshot }) {
     }
   }, [ref, room, view, over, size]);
 
-  const winner = over ? seatName(room, view.tricks.at(-1)!.winner) : null;
   return (
     <div className="trick" ref={ref}>
       <ol style={{ gridTemplateColumns: `repeat(${columns}, auto)` }}>
@@ -69,7 +71,13 @@ export function Trick({ room }: { room: RoomSnapshot }) {
           return (
             <li key={seat} className={`${best ? 'best' : ''} ${over && best ? 'won' : ''}`}>
               <div className="slot" style={{ width: cardWidth, height: (cardWidth * 90) / 64 }}>
-                {play && <PlayedCard play={play} landing />}
+                {play && (
+                  <PlayedCard
+                    play={play}
+                    landing
+                    captured={lordWins && actsAs(play) === 'pirate' ? stampAfter : null}
+                  />
+                )}
                 {best && (
                   <span className="crown">
                     <svg viewBox="0 0 24 16" aria-hidden>
@@ -86,16 +94,19 @@ export function Trick({ room }: { room: RoomSnapshot }) {
           );
         })}
       </ol>
-      {winner && (
-        <p className="won-by" role="status">
-          {winner === 'You' ? 'You take the trick' : `${winner} takes the trick`}
-        </p>
-      )}
     </div>
   );
 }
 
-function PlayedCard({ play, landing = false }: { play: Play; landing?: boolean }) {
+function PlayedCard({
+  play,
+  landing = false,
+  captured = null,
+}: {
+  play: Play;
+  landing?: boolean;
+  /** Stamped as captured after so many milliseconds. */ captured?: number | null;
+}) {
   const { kind } = info(play.card);
   return (
     <div
@@ -107,6 +118,11 @@ function PlayedCard({ play, landing = false }: { play: Play; landing?: boolean }
       <CardFace card={play.card} />
       {landing && <CardEffect kind={kind} />}
       {play.as && <span className="as">{play.as === 'pirate' ? 'Pirate' : 'Escape'}</span>}
+      {captured !== null && (
+        <span className="captured" style={{ animationDelay: `${captured}ms` }}>
+          Captured!
+        </span>
+      )}
     </div>
   );
 }
@@ -132,7 +148,7 @@ export function LastTrick({
         ))}
       </ol>
       <p>
-        <b>{seatName(room, trick.winner)}</b> took it.
+        <b>{seatName(room, trick.winner)}</b> took it: {whyWon(trick.plays)}
       </p>
     </Sheet>
   );

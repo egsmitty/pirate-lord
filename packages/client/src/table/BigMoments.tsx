@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { GHOST } from '@pirate/engine';
 import type { RoomSnapshot } from '@pirate/server/protocol';
 import { useSize } from '../app/device';
@@ -8,6 +8,30 @@ import { LordArt } from '../art/people';
 import { faceOf, Portrait } from '../art/Portrait';
 import { circle } from './layout';
 import { seatName } from './names';
+
+/** The whole screen is the button; this one is for keyboards and screen readers, and says so. */
+function Stage({
+  className,
+  onSkip,
+  children,
+}: {
+  className: string;
+  onSkip: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className={`show ${className}`}
+      onClick={onSkip}
+      onKeyDown={(event) => event.key === 'Escape' && onSkip()}
+    >
+      {children}
+      <button type="button" className="skip" autoFocus>
+        Skip
+      </button>
+    </div>
+  );
+}
 
 const wait = (seconds: number): CSSProperties => ({ animationDelay: `${seconds}s` });
 
@@ -24,7 +48,8 @@ export function Reveal({ room, onSkip }: { room: RoomSnapshot; onSkip: () => voi
   const sum = view.bids.reduce<number>((all, bid) => all + (bid ?? 0), 0);
   const leader = seatName(room, first);
   return (
-    <div className="show reveal" ref={ref} onClick={onSkip} role="status">
+    <Stage className="reveal" onSkip={onSkip}>
+      <div className="fill" ref={ref} />
       <p className="yoho" aria-label="Yo ho ho!">
         {['Yo', 'ho', 'ho!'].map((word, i) => (
           <span key={i} style={wait(i * 0.27)} aria-hidden>
@@ -57,7 +82,7 @@ export function Reveal({ room, onSkip }: { room: RoomSnapshot; onSkip: () => voi
           );
         })}
       </ul>
-      <div className="course">
+      <div className="course" role="status">
         <svg viewBox="-50 -50 100 100" aria-hidden>
           <circle r="46" />
           <path className="ticks" d="M0-43V-36M0 43V36M-43 0H-36M43 0H36" />
@@ -80,7 +105,7 @@ export function Reveal({ room, onSkip }: { room: RoomSnapshot; onSkip: () => voi
           </em>
         </p>
       </div>
-    </div>
+    </Stage>
   );
 }
 
@@ -88,7 +113,7 @@ export function Reveal({ room, onSkip }: { room: RoomSnapshot; onSkip: () => voi
 export function LordShow({ room, onSkip }: { room: RoomSnapshot; onSkip: () => void }) {
   const who = seatName(room, room.view!.trick.at(-1)!.seat);
   return (
-    <div className="show lord-show" onClick={onSkip} role="status">
+    <Stage className="lord-show" onSkip={onSkip}>
       <i className="rays" />
       <i className="flash" />
       {Array.from({ length: 22 }, (_, i) => (
@@ -109,10 +134,25 @@ export function LordShow({ room, onSkip }: { room: RoomSnapshot; onSkip: () => v
           <LordArt />
         </Picture>
       </div>
-      <p>
+      <p role="status">
         <small>{who === 'You' ? 'You call' : `${who} calls`}</small>
         <strong>The Pirate Lord!</strong>
       </p>
+    </Stage>
+  );
+}
+
+/** A handful of coins over the scorecard, for an exact bid. */
+export function Cheer() {
+  return (
+    <div className="cheer" aria-hidden>
+      {Array.from({ length: 12 }, (_, i) => (
+        <i
+          key={i}
+          className="doubloon"
+          style={{ '--turn': `${i * 30 + 12}deg`, '--far': '34vmin' } as CSSProperties}
+        />
+      ))}
     </div>
   );
 }

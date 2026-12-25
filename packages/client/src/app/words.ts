@@ -1,4 +1,14 @@
-import { STRINGS, type Bonus, type RoundResult, type SeatResult, type Suit } from '@pirate/engine';
+import {
+  actsAs,
+  ledSuit,
+  STRINGS,
+  suitOf,
+  type Bonus,
+  type Play,
+  type RoundResult,
+  type SeatResult,
+  type Suit,
+} from '@pirate/engine';
 
 /** Turning game facts into sentences. */
 export const signed = (points: number): string =>
@@ -11,11 +21,42 @@ export const plural = (count: number, one: string, many = `${one}s`): string =>
 
 export const suitName = (suit: Suit): string => STRINGS.suits[suit];
 
-/** "Exact: +40", or for zero what is won and what is lost. */
+/** What a bid can bring, and for zero also what it can cost. */
 export const bidWorth = (bid: number, dealt: number): string =>
   bid === 0
-    ? `+${10 * dealt} if you take nothing, −${10 * dealt} if not`
-    : `Exact: +${20 * bid}. Each trick off: −10`;
+    ? `Take none: +${10 * dealt}. Take any: −${10 * dealt}`
+    : `Get exactly ${bid}: +${20 * bid}. Every trick over or under: −10`;
+
+/** Whether the bids add up: "16 bid, only 8 to win". */
+export const bidSum = (sum: number, dealt: number): string =>
+  `${sum} bid, ${sum > dealt ? 'only ' : ''}${dealt} to win`;
+
+/** What someone still has to do for their bid. */
+export function stillNeeds(bid: number, took: number): string {
+  if (took > bid) return `${took - bid} too many`;
+  if (took < bid) return `Need ${bid - took} more`;
+  return bid === 0 ? 'Take none' : 'On target: no more!';
+}
+
+/** Which rule decided a trick, in the order the rules are checked. */
+export function whyWon(plays: readonly Play[]): string {
+  const kinds = plays.map(actsAs);
+  if (kinds.includes('lord'))
+    return kinds.includes('pirate') ? '+30 each, if exact' : 'Pirate Lord beats all';
+  const pirates = kinds.filter((kind) => kind === 'pirate').length;
+  if (pirates) return pirates > 1 ? 'First Pirate wins' : 'Pirate beats every number';
+  if (plays.some((play) => suitOf(play.card) === 'jolly'))
+    return `Highest ${STRINGS.suits.jolly}: trump!`;
+  const led = ledSuit(plays);
+  return led ? `Highest ${STRINGS.suits[led]}` : 'All Escapes: first one wins';
+}
+
+/** A round in one breath, for the person who played it. */
+export function verdict({ bid, took, points }: SeatResult): string {
+  if (bid === took) return `${bid === 0 ? 'Not a single trick!' : 'Spot on!'} ${signed(points)}`;
+  if (Math.abs(bid - took) === 1) return 'So close! 1 trick off';
+  return `${took > bid ? 'Overboard!' : 'Run aground!'} ${signed(points)}`;
+}
 
 /** Every bonus by name, with what it is worth. */
 export function bonusNames(bonus: Bonus): string[] {
@@ -28,6 +69,17 @@ export function bonusNames(bonus: Bonus): string[] {
   if (bonus.pirates)
     names.push(`${plural(bonus.pirates, 'Pirate')} captured +${30 * bonus.pirates}`);
   return names;
+}
+
+/** "2 Pirates and the Jolly Roger 14" */
+function captured({ colored14s, black14, pirates }: Bonus): string {
+  const things: string[] = [];
+  if (pirates) things.push(plural(pirates, 'Pirate'));
+  if (black14) things.push(`the ${STRINGS.suits.jolly} 14`);
+  if (colored14s) things.push(colored14s > 1 ? `${colored14s} colored 14s` : 'a colored 14');
+  return things.length > 2
+    ? `${things.slice(0, -1).join(', ')} and ${things.at(-1)}`
+    : things.join(' and ');
 }
 
 /** Position by total, with ties sharing the better place: 1, 2, 2, 4. */
@@ -68,7 +120,7 @@ export function highlights(results: readonly RoundResult[]): Highlight[] {
     found.push({
       title: 'Best bonus',
       seat: bonus.seat,
-      text: `${bonusNames(bonus.result.bonus).join(', ')} in round ${bonus.round}`,
+      text: `captured ${captured(bonus.result.bonus)}: +${bonus.result.bonusPoints} in round ${bonus.round}`,
     });
   const miss = top((result) => (result.points < 0 ? -result.points : 0));
   if (miss)

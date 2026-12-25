@@ -27,13 +27,14 @@ export interface AppState {
   room: RoomSnapshot | null;
   /** The code from a scanned or tapped link, until it has been used. */
   invite: string | null;
+  /** The secret part of that link. With it nobody asks for the passphrase. */
+  inviteKey: string | null;
   /** A short message at the bottom of the screen. */
   note: string | null;
   banter: boolean;
 }
 
-const inviteFromAddress = (): string | null =>
-  /^\/j\/([a-z]{4})\/?$/i.exec(location.pathname)?.[1]?.toUpperCase() ?? null;
+const [, linkCode, linkKey] = /^\/j\/([a-z]{4})(?:\/([\w-]+))?\/?$/i.exec(location.pathname) ?? [];
 
 class App {
   private state: AppState = {
@@ -43,7 +44,8 @@ class App {
     me: null,
     welcome: null,
     room: null,
-    invite: inviteFromAddress(),
+    invite: linkCode?.toUpperCase() ?? null,
+    inviteKey: linkKey ?? null,
     note: null,
     banter: load('banter') !== 'off',
   };
@@ -56,6 +58,8 @@ class App {
   });
   private offlineTimer: ReturnType<typeof setTimeout> | null = null;
   private noteTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The next snapshot comes after a break and replaces whatever was here. */
+  private startOver = true;
   /** A move the server hasn't confirmed yet, to send again after a dropped connection. */
   private unsent: Requests['act']['ask'] | null = null;
 
@@ -65,7 +69,7 @@ class App {
     document.addEventListener('visibilitychange', () => {
       // Tell the table at once; the server would only notice a locked phone later.
       this.net.ask('presence', { here: !document.hidden }).catch(() => {});
-      if (!document.hidden) this.playback.jump();
+      if (!document.hidden) this.playback.jumpToEnd();
     });
   }
 
@@ -87,6 +91,7 @@ class App {
       if (!welcome) return; // An outdated page, about to reload.
       if (this.offlineTimer) clearTimeout(this.offlineTimer);
       this.offlineTimer = null;
+      this.startOver = true;
       if (!welcome.me) save('token', null);
       this.set({ welcome, me: welcome.me, ready: true, offline: false });
       if (welcome.me) await this.returnToTable();
@@ -119,7 +124,7 @@ class App {
 
   private usedInvite(): void {
     if (!this.state.invite) return;
-    this.set({ invite: null });
+    this.set({ invite: null, inviteKey: null });
     history.replaceState(null, '', '/');
   }
 
@@ -131,9 +136,19 @@ class App {
     switch (message.type) {
       case 'room': {
         const { room } = message;
-        const { gameId, code } = this.state.room ?? {};
+        const { gameId, code, seq } = this.state.room ?? {};
+        const same = code === room.code && gameId === room.gameId;
+        // Told once more how things stand, in the middle of showing exactly that.
+        if (
+          same &&
+          !this.startOver &&
+          room.fresh &&
+          (seq === room.seq || this.playback.has(room.seq))
+        )
+          return;
         // The first snapshot after a break or of a new table is shown at once.
-        if (room.fresh || code !== room.code || gameId !== room.gameId) {
+        if (room.fresh || !same) {
+          this.startOver = false;
           this.playback.clear();
           this.set({ room });
         } else this.playback.add(room);
@@ -180,8 +195,8 @@ class App {
 
   /** A scanned code stands in for the passphrase while its table is in the lobby. */
   private invited(): { invite?: string } {
-    const { invite } = this.state;
-    return invite ? { invite } : {};
+    const { invite, inviteKey } = this.state;
+    return invite && inviteKey ? { invite: `${invite}/${inviteKey}` } : {};
   }
 
   /** Online, the family passphrase is typed once on each phone, which then remembers it. */
@@ -292,6 +307,11 @@ class App {
   /** Impatient tap: finish the animation now. */
   hurry(): void {
     this.playback.jump();
+  }
+
+  /** The table waits for a big moment only as long as somebody is watching. */
+  skipShow(seq: number): void {
+    this.net.ask('skipShow', { seq }).catch(() => {});
   }
 
   note(note: string): void {

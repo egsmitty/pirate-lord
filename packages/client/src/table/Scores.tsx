@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ROUNDS } from '@pirate/engine';
 import type { RoomSnapshot } from '@pirate/server/protocol';
-import { bonusNames, highlights, ranks, signed, total } from '../app/words';
+import { bonusNames, highlights, ranks, signed, total, verdict } from '../app/words';
 import { Button, Sheet } from '../app/ui';
 import { faceOf, Portrait } from '../art/Portrait';
-import { Confetti } from './BigMoments';
+import { Cheer, Confetti } from './BigMoments';
 import type { Speech } from './speech';
 
 /** Everything about scores: the card after a round, the whole sheet, and the podium. */
@@ -89,76 +89,98 @@ export function RoundCard({
   const order = room.seats.map((_, i) => i).sort((a, b) => after[b]! - after[a]!);
   const waiting = room.seats.filter((seat, i) => seat.present && !room.ready[i]);
   const tapped = room.ready[room.me];
+  const mine = useRef<HTMLTableSectionElement>(null);
+  useEffect(() => {
+    // On a small screen my own line may be further down.
+    const row = mine.current;
+    const body = row?.closest('.sheet-body');
+    if (row && body) body.scrollTop = row.offsetTop - (body.clientHeight - row.offsetHeight) / 2;
+  }, []);
+  const own = result.seats[room.me]!;
+  const best = Math.max(...result.seats.map((seat) => seat.points));
+  const stars = room.seats.filter((_, i) => result.seats[i]!.points === best);
   return (
-    <Sheet
-      title={`Round ${result.round} scores`}
-      className="round-card"
-      footer={
-        <>
-          <Button onClick={onRules}>Rules</Button>
-          <Button onClick={onSheet}>Scores</Button>
-          <Button kind="main" disabled={tapped ?? false} onClick={onNext}>
-            {tapped
-              ? `Waiting for ${waiting.length === 1 ? waiting[0]!.name : `${waiting.length} others`}`
-              : result.round === ROUNDS
-                ? 'See who won'
-                : 'Next round'}
-            <Countdown ms={room.nextInMs} />
-          </Button>
-        </>
-      }
-    >
-      <Remark room={room} speech={speech} />
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Player</th>
-            <th scope="col">Bid</th>
-            <th scope="col">Tricks</th>
-            <th scope="col">Round</th>
-            <th scope="col">Total</th>
-          </tr>
-        </thead>
-        {order.map((i) => {
-          const seat = room.seats[i]!;
-          const it = result.seats[i]!;
-          const exact = it.bid === it.took;
-          const moved = result.round === 1 ? 0 : earlier[i]! - places[i]!;
-          const lost = !exact && bonusNames(it.bonus).length > 0;
-          return (
-            <tbody key={i} className={i === room.me ? 'mine' : ''}>
-              <tr>
-                <th scope="row">
-                  <span className="place">{places[i]}</span>
-                  <Portrait face={faceOf(seat)} />
-                  <span className="name">{seat.name}</span>
-                  {moved !== 0 && (
-                    <span className={moved > 0 ? 'up' : 'down'}>
-                      <svg viewBox="0 0 10 10" aria-hidden>
-                        <path d={moved > 0 ? 'M5 1 9 8H1Z' : 'M5 9 1 2H9Z'} />
-                      </svg>
-                      {Math.abs(moved)}
-                      <span className="unseen">{moved > 0 ? ' up' : ' down'}</span>
-                    </span>
-                  )}
-                </th>
-                <td>{it.bid}</td>
-                <td>{it.took}</td>
-                <td className={it.points < 0 ? 'minus' : 'plus'}>{signed(it.points)}</td>
-                <td className="sum">{total(it.total)}</td>
-              </tr>
-              <tr className="why">
-                <td colSpan={5}>
-                  {exact ? 'Exact bid' : 'Missed bid'} {signed(it.bidPoints)}
-                  {exact && bonusNames(it.bonus).map((name) => ` · ${name}`)}
-                  {lost && ' · bonus lost'}
-                </td>
-              </tr>
-            </tbody>
-          );
-        })}
-      </table>
-    </Sheet>
+    <>
+      <Sheet
+        title={`Round ${result.round}: ${verdict(own)}`}
+        className={`round-card ${own.bid === own.took ? 'exact' : ''}`}
+        footer={
+          <>
+            <Button onClick={onRules}>Rules</Button>
+            <Button onClick={onSheet}>Scores</Button>
+            <Button kind="main" disabled={tapped ?? false} onClick={onNext}>
+              {tapped
+                ? `Waiting for ${waiting.length === 1 ? waiting[0]!.name : `${waiting.length} others`}`
+                : result.round === ROUNDS
+                  ? 'See who won'
+                  : 'Next round'}
+              <Countdown ms={room.nextInMs} />
+            </Button>
+          </>
+        }
+      >
+        {best > 0 && (
+          <p className="best-round">
+            Best this round: <b>{stars.map((seat) => seat.name).join(', ')}</b> {signed(best)}
+          </p>
+        )}
+        <Remark room={room} speech={speech} />
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Player</th>
+              <th scope="col">Bid</th>
+              <th scope="col">Tricks</th>
+              <th scope="col">Round</th>
+              <th scope="col">Total</th>
+            </tr>
+          </thead>
+          {order.map((i) => {
+            const seat = room.seats[i]!;
+            const it = result.seats[i]!;
+            const exact = it.bid === it.took;
+            const moved = result.round === 1 ? 0 : earlier[i]! - places[i]!;
+            const lost = !exact && bonusNames(it.bonus).length > 0;
+            return (
+              <tbody
+                key={i}
+                ref={i === room.me ? mine : undefined}
+                className={i === room.me ? 'mine' : ''}
+              >
+                <tr>
+                  <th scope="row">
+                    <span className="place">{places[i]}</span>
+                    <Portrait face={faceOf(seat)} />
+                    <span className="name">{seat.name}</span>
+                    {moved !== 0 && (
+                      <span className={moved > 0 ? 'up' : 'down'}>
+                        <svg viewBox="0 0 10 10" aria-hidden>
+                          <path d={moved > 0 ? 'M5 1 9 8H1Z' : 'M5 9 1 2H9Z'} />
+                        </svg>
+                        {Math.abs(moved)}
+                        <span className="unseen">{moved > 0 ? ' up' : ' down'}</span>
+                      </span>
+                    )}
+                  </th>
+                  <td>{it.bid}</td>
+                  <td>{it.took}</td>
+                  <td className={it.points < 0 ? 'minus' : 'plus'}>{signed(it.points)}</td>
+                  <td className="sum">{total(it.total)}</td>
+                </tr>
+                <tr className="why">
+                  <td colSpan={5}>
+                    {exact ? 'Exact bid' : 'Missed bid'} {signed(it.bidPoints)}
+                    {exact && bonusNames(it.bonus).map((name) => ` · ${name}`)}
+                    {lost && ' · bonus lost'}
+                  </td>
+                </tr>
+              </tbody>
+            );
+          })}
+        </table>
+      </Sheet>
+      {own.bid === own.took && <Cheer />}
+    </>
   );
 }
 
@@ -237,13 +259,13 @@ export function Podium({
             </li>
           ))}
         </ul>
-        <div className="pair">
+        <div className="podium-actions">
           <Button onClick={onSheet}>All 10 rounds</Button>
           <Button onClick={onHome}>Home</Button>
+          <Button kind="main" onClick={onAgain}>
+            Play again
+          </Button>
         </div>
-        <Button kind="main" onClick={onAgain}>
-          Play again
-        </Button>
       </section>
     </main>
   );
