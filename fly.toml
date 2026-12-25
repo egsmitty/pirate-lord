@@ -1,34 +1,36 @@
-# Fly.io settings; see docs/DEPLOY.md. The app name is chosen when launching. With the command line,
-# put it here: app = "smith-pirates"
-primary_region = "iad"
+# fly.toml app configuration file generated for smith-pirates on 2026-12-24T23:03:38Z
+#
+# See https://docs.fly.io/reference/configuration for information about how to use this file.
+#
 
-[mounts]
-  source = "pirate_data"
-  destination = "/data"
-  # For the disk made at the first launch.
-  initial_size = "1gb"
+app = 'smith-pirates'
+primary_region = 'iad'
+
+[build]
+[[mounts]]
+  source = 'pirate_data'
+  destination = '/data'
+  initial_size = '1gb'
 
 [http_service]
   internal_port = 8080
   force_https = true
-  # Sleep when nobody is connected and wake on the next visit. An open phone is a connection,
-  # so a game in progress keeps the server awake.
-  auto_stop_machines = "stop"
+  auto_stop_machines = 'stop'
   auto_start_machines = true
   min_machines_running = 0
 
   [http_service.concurrency]
-    type = "connections"
-    soft_limit = 200
+    type = 'connections'
     hard_limit = 250
+    soft_limit = 200
 
   [[http_service.checks]]
-    grace_period = "10s"
-    interval = "30s"
-    timeout = "5s"
-    method = "GET"
-    path = "/healthz"
+    interval = '30s'
+    timeout = '5s'
+    grace_period = '10s'
+    method = 'GET'
+    path = '/healthz'
 
 [[vm]]
-  size = "shared-cpu-1x"
-  memory = "512mb"
+  size = 'shared-cpu-1x'
+  memory = '512mb'
