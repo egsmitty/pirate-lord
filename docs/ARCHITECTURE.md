@@ -36,8 +36,10 @@ only once all are in. The client and the bots both get this and nothing else.
    patches, so reconnecting is only another snapshot.
 5. On the phone, `playback.ts` shows snapshots one after another so every card can be seen. If it falls
    behind or the phone wakes up, it jumps to the newest.
-6. The reveal of the bids and the Pirate Lord's entrance (`BigMoments.tsx`) cover the table for a while.
-   The server waits as long before a bot goes on, or until everybody present has sent `skipShow`.
+6. Once all bids are in, the snapshot says `starting` and the reveal (`BigMoments.tsx`) covers the table
+   until everybody present has sent `startRound`, or a minute has passed. The Pirate Lord's entrance and
+   the antics of the other special cards (`Antics.tsx`) take a fixed time, which the server waits before
+   a bot goes on; `skipShow` cuts the entrance short.
 
 Timers (bot pauses, sweeping a trick, the next round) live in the room and are set again from the state
 after a restart. All waits are in `timings.ts`. With nobody connected, nothing advances.

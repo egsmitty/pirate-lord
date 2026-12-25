@@ -1,24 +1,24 @@
-import { extraHold, SHOW, type RoomSnapshot } from '@pirate/server/protocol';
-import { showIn } from '../table/show';
+import { SPEEDS, SWEEP, trickHold, type RoomSnapshot } from '@pirate/server/protocol';
+import { anticsIn, isLord } from '../table/show';
 
-/** How long a card or a finished trick stays on screen. */
+/** How long a card or a finished trick stays on screen, not counting what the card itself does. */
 function paceOf(room: RoomSnapshot): number {
   let pace = 0;
   for (const event of room.events) {
-    if (event.type === 'trickWon') pace = Math.max(pace, TRICK + extraHold(room.view?.round ?? 99));
-    else if (event.type === 'dealt') pace = Math.max(pace, 900);
-    else if (event.type === 'played') pace = Math.max(pace, 260);
+    if (event.type === 'trickWon')
+      pace = Math.max(pace, trickHold(room.view?.round ?? 99, room.speed) + SWEEP);
+    else if (event.type === 'dealt') pace = Math.max(pace, 1400);
+    else if (event.type === 'played') pace = Math.max(pace, 350 * SPEEDS[room.speed]);
   }
   return pace;
 }
-const TRICK = 1700;
 
 /** How long a snapshot stays on screen before the next may replace it. */
 export function holdFor(room: RoomSnapshot): number {
-  const show = showIn(room);
-  const pace = paceOf(room);
-  // The Pirate Lord may also finish a trick, which then still needs its own time.
-  return show ? SHOW[show] + (pace >= TRICK ? pace : 0) : pace;
+  const antics = anticsIn(room);
+  // A special card may also finish a trick, which then still needs its own time.
+  const over = room.events.some((event) => event.type === 'trickWon');
+  return antics && !over ? antics : antics + paceOf(room);
 }
 
 /** The later snapshot, with the remark of the earlier one if it has none of its own. */
@@ -29,7 +29,7 @@ function keepRemark(earlier: RoomSnapshot, later: RoomSnapshot): RoomSnapshot {
 }
 
 /** Further behind than this, the phone stops telling the story and shows how things stand. */
-const MOST_BEHIND = 2500;
+const MOST_BEHIND = 2600;
 
 /**
  * Shows snapshots one after the other so that every card is seen, but never lags: too far
@@ -47,7 +47,7 @@ export class Playback {
     // A show in the queue is something to look forward to, not a delay.
     const waiting = this.queue.reduce((sum, it) => sum + paceOf(it), 0);
     if (document.hidden) this.jumpToEnd();
-    else if (waiting - paceOf(room) > MOST_BEHIND) this.jump();
+    else if (waiting - paceOf(room) > MOST_BEHIND * SPEEDS[room.speed]) this.jump();
     else if (!this.timer) this.next();
   }
 
@@ -68,7 +68,7 @@ export class Playback {
 
   /** Skips ahead to the newest snapshot, or to a big moment nobody should miss. */
   jump(): void {
-    const show = this.queue.findIndex(showIn);
+    const show = this.queue.findIndex(isLord);
     if (show < 0) return this.jumpToEnd();
     const rest = this.queue.slice(show);
     this.clear();

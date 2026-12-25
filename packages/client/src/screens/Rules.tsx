@@ -118,7 +118,7 @@ export function BonusRule() {
           <MiniCard card={LORD} label="Pirate Lord" />
           <MiniCard card={PIRATE + 2} label="Pirate" />
         </span>
-        +30 for each Pirate your Pirate Lord captures
+        +30 for each Pirate played before your Pirate Lord
       </li>
     </ul>
   );

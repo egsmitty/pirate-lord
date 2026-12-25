@@ -205,7 +205,8 @@ export class Sim {
       if (option % 14 === 13) this.pot += suit === JOLLY ? 20 : 10;
     } else if (option !== ESCAPE && option !== TIGRESS_AS_ESCAPE) {
       if (this.led === LED_OPEN) this.led = LED_NONE;
-      if (option !== LORD) this.potPirates++;
+      // Whoever comes after the Pirate Lord is not captured.
+      if (option !== LORD && this.best !== LORD) this.potPirates++;
     }
     const kind = option === TIGRESS_AS_ESCAPE ? TIGRESS : option;
     this.change(seat, kind, -1);

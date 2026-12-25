@@ -30,23 +30,21 @@ export function Opponents({
     />
   );
   if (!landscape) {
-    const twoRows = others.length > 3;
-    const perRow = twoRows ? Math.ceil(others.length / 2) : others.length;
+    const count = others.length;
     // It sits above everybody, over the title bar, and points down at the speaker.
     const place = speech ? others.indexOf(speech.seat) : -1;
-    const column = place < 0 ? -1 : place % perRow;
     return (
       <section
-        className={`opponents ${twoRows ? 'two-rows' : ''} ${perRow > 3 ? 'dense' : ''}`}
-        style={{ gridTemplateColumns: `repeat(${perRow}, minmax(0, 1fr))` }}
+        className={`opponents ${count > 3 ? 'tiles' : ''}`}
+        style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}
         aria-label="Other players"
       >
         {others.map((seat) => chip(seat, ''))}
-        {speech && column >= 0 && (
+        {speech && place >= 0 && (
           <q
             className="speech"
             role="status"
-            style={{ '--tail': `${((column + 0.5) / perRow) * 100}%` } as CSSProperties}
+            style={{ '--tail': `${((place + 0.5) / count) * 100}%` } as CSSProperties}
           >
             <b>{chipName(room, speech.seat)}:</b> {speech.text}
           </q>
@@ -136,6 +134,7 @@ function Chip({
         )}
         <span aria-label={`${total(view.totals[seat]!)} points`}>{total(view.totals[seat]!)}</span>
       </span>
+      {bidding && view.order[0] === seat && <em className="goes-first">1st</em>}
       {state === 'away' && <em>Away</em>}
       {it.kind === 'person' && it.standIn && <em className="mate">Mate</em>}
       {says && (

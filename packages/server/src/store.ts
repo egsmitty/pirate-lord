@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
 import type { Action, GameConfig, RoundResult } from '@pirate/engine';
 import type { CharacterId, Level } from '@pirate/bots';
-import type { AvatarId, Profile } from './protocol';
+import type { AvatarId, Profile, Speed } from './protocol';
 
 /** A seat as the room remembers it. */
 export type Seat =
@@ -16,6 +16,8 @@ export interface RoomRecord {
   seats: Seat[];
   /** Banter already used this game. */
   said: string[];
+  /** Missing in rooms from before there was a choice. */
+  speed?: Speed;
   updated: number;
 }
 

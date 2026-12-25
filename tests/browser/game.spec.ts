@@ -47,15 +47,22 @@ test('all bids at the same moment', async ({ phone }) => {
     await page.locator('.numbers').getByText('1', { exact: true }).tap();
   }
   await Promise.all(crew.map((it) => it.button('Lock it in').tap()));
-  // All phones together: the reveal is gone after a few seconds.
+  // The bids stay until everyone has seen enough of them.
   await Promise.all(
     crew.map(async ({ page }) => {
       await expect(page.locator('.reveal .coin')).toHaveText(['1', '1', '1', '1']);
+      await expect(page.locator('.course p')).toContainText('4 bid, only 1 to win');
       await expect(page.locator('.table-bar small')).toHaveText('4 bid, only 1 to win');
       await expect(page.locator('.chip .shown')).toHaveText(['won 0', 'won 0', 'won 0']);
       await expect(page.locator('.chip .coin')).toHaveText(['1', '1', '1']);
     }),
   );
+  const [ana, ...others] = crew as [Phone, ...Phone[]];
+  await ana.startRound();
+  await expect(ana.button('Waiting for 3 more')).toBeDisabled();
+  for (const it of others) await expect(it.page.locator('.reveal')).toBeVisible();
+  for (const it of others) await it.startRound();
+  for (const { page } of crew) await expect(page.locator('.reveal')).toBeHidden();
 });
 
 test('a double tap plays one card, and one tap plays none', async ({ phone }) => {
@@ -137,7 +144,10 @@ test('a fresh browser takes the seat back by tapping the name', async ({ phone }
   await Promise.all(crew.map((it) => it.playUntil((now) => now.round === 2)));
   await expect.poll(async () => (await ana.read()).cards.length).toBe(2);
   const { cards } = await ana.read();
-  const other = await (await phone('Ana')).signIn();
+  const other = await phone('Ana');
+  await other.page.locator('.names').getByText('Ana', { exact: true }).tap();
+  // Her other phone is still on, so it asks first.
+  await other.button('I’m Ana').tap();
   await other.button(/Continue/).tap();
   await expect.poll(async () => (await other.read()).cards).toEqual(cards);
   // The old phone says what happened and can take the seat back.
@@ -203,6 +213,56 @@ test('a scanned link leads to the table after signing up', async ({ phone }) => 
   await expect(ana.page.locator('.ship li')).toHaveCount(2);
 });
 
+test('a shared link never makes somebody else of you', async ({ phone }) => {
+  const ana = await (await phone('Ana')).signUp();
+  const code = await ana.create();
+  // Dad opens it: no list of names to pick Ana from, but a pirate of his own.
+  const dad = await phone('Dad', `/j/${code}`);
+  await expect(dad.page.getByLabel('Your name')).toBeVisible();
+  await expect(dad.page.locator('.names')).toBeHidden();
+  // Even when he goes looking for his name and taps hers, she keeps her seat.
+  await dad.button('I’ve played before').tap();
+  await dad.page.locator('.names').getByText('Ana', { exact: true }).tap();
+  await dad.page.locator('.sheet-back').getByText('I’m new here').tap();
+  await dad.signUp();
+  await expect(ana.page.locator('.ship li')).toHaveCount(2);
+  await expect(ana.page.locator('.ship')).toContainText('Dad');
+  await expect(ana.page.getByText('You’re playing on another screen')).toBeHidden();
+});
+
+test('a link opened on a phone that is signed in asks who is coming', async ({ phone, server }) => {
+  const ana = await (await phone('Ana')).signUp();
+  const code = await ana.create();
+  const ben = await (await phone('Ben')).signUp();
+  await ben.page.goto(`${server.url}/j/${code}`);
+  await expect(ben.page.getByText('Who’s coming aboard?')).toBeVisible();
+  await ben.button('I’m Ben').tap();
+  await expect(ana.page.locator('.ship li')).toHaveCount(2);
+  // Somebody borrows Cleo's phone.
+  const cleo = await (await phone('Cleo')).signUp();
+  await cleo.page.goto(`${server.url}/j/${code}`);
+  await cleo.button('Someone new').tap();
+  await cleo.page.getByLabel('Your name').fill('Dora');
+  await cleo.button('Climb aboard').tap();
+  await expect(ana.page.locator('.ship li')).toHaveCount(3);
+  await expect(ana.page.locator('.ship')).toContainText('Dora');
+});
+
+test('the host sets the speed for everyone', async ({ phone }) => {
+  const ana = await (await phone('Ana')).signUp();
+  const code = await ana.create();
+  const ben = await (await phone('Ben')).signUp();
+  await ben.join(code);
+  await ana.page.getByRole('radio', { name: 'Calm' }).tap();
+  await expect(ana.page.getByRole('radio', { name: 'Calm' })).toBeChecked();
+  await expect(ben.page.getByRole('radio', { name: 'Calm' })).toBeHidden();
+  await ana.button('Set sail!').tap();
+  await ana.button('Menu').tap();
+  await expect(ana.page.getByRole('radio', { name: 'Calm' })).toBeChecked();
+  await ana.page.getByRole('radio', { name: 'Quick' }).tap();
+  await expect(ana.page.getByRole('radio', { name: 'Quick' })).toBeChecked();
+});
+
 test('online, a phone types the family passphrase once', async ({ phone, server }) => {
   await server.kill();
   await server.start({ FAMILY_PASSPHRASE: 'Kraken Soup' });
@@ -215,6 +275,7 @@ test('online, a phone types the family passphrase once', async ({ phone, server 
   const other = await phone('Ana');
   const name = other.page.locator('.names').getByText('Ana', { exact: true });
   await name.tap();
+  // Her own phone is still on, so first it wants to know who this is.
   const answer = async (phrase: string) => {
     await other.page.getByRole('textbox', { name: 'Passphrase' }).fill(phrase);
     await other.button('Go on').tap();
@@ -222,6 +283,7 @@ test('online, a phone types the family passphrase once', async ({ phone, server 
   await answer('rum');
   await expect(other.page.getByText('That wasn’t it')).toBeVisible();
   await answer('Kraken Soup');
+  await other.button('I’m Ana').tap();
   await expect(other.page.locator('.home')).toBeVisible();
   await other.page.reload();
   await expect(other.page.locator('.home')).toBeVisible();
@@ -240,20 +302,18 @@ test('online, whoever scans the code at the table needs no passphrase', async ({
   const link = (await ana.page.locator('.qr').getAttribute('data-link'))!;
   expect(link).toContain(`/j/${code}/`);
   const ben = await phone('Ben', new URL(link).pathname);
-  await ben.button('I’m new here').tap();
   await expect(ben.page.getByLabel('Your name')).toBeVisible();
   await expect(ben.page.getByLabel('Family passphrase')).toBeHidden();
   await ben.signUp();
   await expect(ana.page.locator('.ship li')).toHaveCount(2);
   // An old code is worth nothing: it asks after all.
   const cleo = await phone('Cleo', '/j/ZZZZ/a1B2c3D4e5F6');
-  await cleo.button('I’m new here').tap();
   await cleo.page.getByLabel('Your name').fill('Cleo');
   await cleo.button('Climb aboard').tap();
   await expect(cleo.page.getByLabel('Family passphrase')).toBeVisible();
 });
 
-test('a double tap on the reveal skips it and plays nothing', async ({ phone }) => {
+test('taps on the bids never start the round or play a card', async ({ phone }) => {
   const { crew } = await setSail(phone, ['Ana', 'Ben']);
   const [ana, ben] = crew as [Phone, Phone];
   const [card] = (await ana.read()).cards;
@@ -262,15 +322,17 @@ test('a double tap on the reveal skips it and plays nothing', async ({ phone }) 
   await ana.bid(1);
   await tap(); // The card is lifted, ready for a second tap.
   await ben.bid(0);
-  await expect(ana.page.locator('.show')).toBeVisible();
-  await tap(); // Too soon to be meant.
-  await expect(ana.page.locator('.show')).toBeVisible();
-  await ana.page.waitForTimeout(700);
+  await expect(ana.page.locator('.reveal')).toBeVisible();
+  await tap(); // All coins turn over at once.
+  await expect(ana.button('Start round')).toBeVisible();
   await tap();
   await tap();
-  await expect(ana.page.locator('.show')).toBeHidden();
+  await ana.page.waitForTimeout(400);
+  await expect(ana.page.locator('.reveal')).toBeVisible();
+  await ana.startRound();
+  await ben.startRound();
+  await expect(ana.page.locator('.reveal')).toBeHidden();
   expect((await ana.read()).cards).toEqual([card]);
-  await expect(ana.page.locator(`[data-card="${card}"]`)).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('landscape: a game against bots', async ({ phone }) => {
@@ -278,6 +340,7 @@ test('landscape: a game against bots', async ({ phone }) => {
   await ana.page.setViewportSize({ width: 667, height: 320 });
   await ana.signUp();
   await ana.button('Play vs bots').tap();
+  await ana.page.getByRole('radio', { name: 'Quick' }).tap();
   await ana.button('Set sail!').tap();
   await ana.playUntil(nothing);
   await expect(ana.page.locator('.podium h1')).toContainText(/win/);
@@ -306,6 +369,7 @@ test('over the home network address, on plain http', async ({ browser }, info) =
     await crew[1].signUp();
     await crew[1].join(code);
     await crew[0].addBot();
+    await crew[0].page.getByRole('radio', { name: 'Quick' }).tap();
     await crew[0].button('Set sail!').tap();
     await Promise.all(crew.map((it) => it.playUntil(nothing)));
     for (const it of crew) {

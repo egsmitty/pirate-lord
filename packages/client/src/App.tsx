@@ -11,6 +11,8 @@ import { Table, type TableActions } from './table/Table';
 const actions: TableActions = {
   act: (move) => app.act(move),
   hurry: () => app.hurry(),
+  startRound: (round) => app.startRound(round),
+  setSpeed: (speed) => void app.try('setSpeed', { speed }),
   skipShow: (seq) => app.skipShow(seq),
   note: (text) => app.note(text),
   leave: () => void app.leaveTable(),

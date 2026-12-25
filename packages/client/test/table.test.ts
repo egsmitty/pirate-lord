@@ -1,9 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CARDS, type SeatResult } from '@pirate/engine';
-import { SHOW, type RoomSnapshot } from '@pirate/server/protocol';
+import {
+  FLOURISH,
+  HOLD,
+  LEARNING,
+  SHOW,
+  SPEEDS,
+  SWEEP,
+  type RoomSnapshot,
+} from '@pirate/server/protocol';
 import { bidSum, stillNeeds, verdict, whyWon } from '../src/app/words';
 import { Playback } from '../src/app/playback';
-import { circle, SEAT } from '../src/table/layout';
+import { fitCircle, HUB, SEAT } from '../src/table/layout';
 import { CARD_RATIO, fitTrick, LABEL, layHand, LIFT } from '../src/table/layout';
 import { isFlying, sentNow } from '../src/table/sent';
 
@@ -58,6 +66,7 @@ describe('playback', () => {
   const snapshot = (seq: number, ...types: string[]) =>
     ({
       seq,
+      speed: 'steady',
       events: types.map((type) => ({ type, seat: 1, text: 'Bah.' })),
     }) as unknown as RoomSnapshot;
   beforeEach(() => {
@@ -76,7 +85,9 @@ describe('playback', () => {
     playback.add(snapshot(2, 'swept', 'roundOver', 'says'));
     playback.add(snapshot(3));
     expect(shown.map((room) => room.seq)).toEqual([1]);
-    vi.advanceTimersByTime(1700);
+    vi.advanceTimersByTime(HOLD * SPEEDS.steady + SWEEP - 1);
+    expect(shown).toHaveLength(1);
+    vi.advanceTimersByTime(1 + LEARNING.extra * SPEEDS.steady);
     expect(shown.map((room) => room.seq)).toEqual([1, 3]);
     expect(shown[1]!.events).toMatchObject([{ type: 'says', text: 'Bah.' }]);
   });
@@ -93,22 +104,20 @@ describe('playback', () => {
       return { shown, playback: new Playback((room) => shown.push(room.seq)) };
     };
 
-    it('the Pirate Lord waits for the reveal to end, however much follows', () => {
+    it('the Pirate Lord gets his time, however much follows', () => {
       const { shown, playback } = start();
-      playback.add(snapshot(1, 'revealed'));
-      playback.add(lord(2));
-      playback.add(snapshot(3));
-      playback.add(snapshot(4, 'played'));
+      playback.add(lord(1));
+      playback.add(snapshot(2));
+      playback.add(snapshot(3, 'played'));
+      vi.advanceTimersByTime(SHOW.lord - 1);
       expect(shown).toEqual([1]);
-      vi.advanceTimersByTime(SHOW.reveal);
-      expect(shown).toEqual([1, 2]);
-      vi.advanceTimersByTime(SHOW.lord);
-      expect(shown).toEqual([1, 2, 4]);
+      vi.advanceTimersByTime(1);
+      expect(shown).toEqual([1, 3]);
     });
 
-    it('skipping the reveal leads to the Pirate Lord, who then gets his time', () => {
+    it('skipping one thing never skips the Pirate Lord', () => {
       const { shown, playback } = start();
-      playback.add(snapshot(1, 'revealed'));
+      playback.add(snapshot(1, 'trickWon'));
       playback.add(lord(2));
       playback.jump();
       playback.add(snapshot(3));
@@ -117,9 +126,22 @@ describe('playback', () => {
       expect(shown).toEqual([1, 2, 3]);
     });
 
+    it('a Pirate gets to finish his move', () => {
+      const { shown, playback } = start();
+      playback.add({
+        ...lord(1),
+        view: { trick: [{ seat: 1, card: 61 }] },
+      } as unknown as RoomSnapshot);
+      playback.add(snapshot(2));
+      vi.advanceTimersByTime(FLOURISH - 1);
+      expect(shown).toEqual([1]);
+      vi.advanceTimersByTime(1);
+      expect(shown).toEqual([1, 2]);
+    });
+
     it('a phone that wakes up goes straight to how things stand', () => {
       const { shown, playback } = start();
-      playback.add(snapshot(1, 'revealed'));
+      playback.add(snapshot(1, 'trickWon'));
       playback.add(lord(2));
       playback.add(snapshot(3));
       playback.jumpToEnd();
@@ -141,6 +163,7 @@ describe('words', () => {
   it('says which rule decided a trick', () => {
     expect(whyWon(trick(PARROT_5, LORD))).toBe('Pirate Lord beats all');
     expect(whyWon(trick(PIRATE, LORD))).toBe('+30 each, if exact');
+    expect(whyWon(trick(LORD, PIRATE))).toBe('Pirate Lord beats all');
     expect(whyWon(trick([TIGRESS, 'pirate'], LORD))).toBe('+30 each, if exact');
     expect(whyWon(trick(PIRATE, [TIGRESS, 'pirate']))).toBe('First Pirate wins');
     expect(whyWon(trick(JOLLY_1, PIRATE))).toBe('Pirate beats every number');
@@ -179,15 +202,23 @@ describe('the circle of bids', () => {
     [863, 360],
   ])('nobody overlaps or falls off at %ix%i', (width, height) => {
     for (let count = 2; count <= 8; count++) {
-      const spots = circle(count, { width, height });
+      const { spots, scale } = fitCircle(count, { width, height });
+      const [w, h] = [SEAT.width * scale, SEAT.height * scale];
+      const hub = width > height ? HUB.sideways : HUB.upright;
       expect(spots[0]!.y).toBeGreaterThan(0); // I sit at the bottom.
       if (count > 2) expect(spots[1]!.x).toBeLessThan(0); // Clockwise: next on my left.
       for (const [i, a] of spots.entries()) {
-        expect(Math.abs(a.x) + SEAT.width / 2).toBeLessThanOrEqual(width / 2);
-        expect(Math.abs(a.y) + SEAT.height / 2).toBeLessThanOrEqual(height / 2);
+        expect(Math.abs(a.x) + w / 2).toBeLessThanOrEqual(width / 2);
+        expect(Math.abs(a.y) + h / 2).toBeLessThanOrEqual(height / 2);
+        const clear =
+          a.x + w / 2 <= hub.left ||
+          a.x - w / 2 >= hub.right ||
+          a.y + h / 2 <= hub.top ||
+          a.y - h / 2 >= hub.bottom;
+        expect(clear, `${count} people: ${i} is on the button`).toBe(true);
         for (const b of spots.slice(i + 1))
           expect(
-            Math.abs(a.x - b.x) >= SEAT.width || Math.abs(a.y - b.y) >= SEAT.height,
+            Math.abs(a.x - b.x) >= w || Math.abs(a.y - b.y) >= h,
             `${count} people: ${i}`,
           ).toBe(true);
       }

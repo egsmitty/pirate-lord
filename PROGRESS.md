@@ -11,7 +11,11 @@ All seven milestones are built. Checked on 24 December 2026:
 - 187 tests pass, with types and lint clean.
 - Bids revealed in a circle, the Pirate Lord's entrance, special-card effects and QR invites were added
   after that; three more reviews (design, function, enjoyment) were followed in full.
-- Benchmarks, 1,000 games each, after the last bot change; every target met:
+- After the first family games: bids stay until everyone taps "Start round", who goes first shows while
+  bidding, the host sets the speed, every special card and every winning card has its own antics, shared
+  links lead to a new profile, five to eight players sit in one row, and the Pirate Lord captures only
+  Pirates played before him.
+- Benchmarks, 1,000 games each, measured before that last rule change; every target met:
 
 ```
 mate vs 3 deckhands                wins  56.5% ± 3.0%  (fair 25.0%)  exact bids 62.0% vs 53.2%  target at least 45%: met

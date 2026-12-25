@@ -14,8 +14,16 @@ You may want to change these:
   types the family passphrase once. So anyone in the family can sign in as anyone else.
 - The QR code and Share link of a table carry a secret key: whoever scans it needs no passphrase, until
   that game starts. The four letters alone are not enough, as they could be guessed.
-- When all bids are in, "Yo ho ho!" shows them in a circle for 5 seconds; the Pirate Lord's entrance takes
-  2.6. Anyone can skip on their own phone; bots go on once everybody has skipped.
+- The Pirate Lord wins wherever he is played, but captures (+30) only Pirates played before him. The spec
+  counted later ones too; the family plays it this way. Its two worked examples were changed to match.
+- When all bids are in, "Yo ho ho!" shows them in a circle until everyone has tapped "Start round", or for a
+  minute at most. Phones that are away don't hold up the table.
+- Who goes first is shown while bidding, since it matters for the bid.
+- The host picks the speed, in the lobby or the menu: Calm, Steady (the default) or Quick. It sets how long
+  bots think and how long a trick stays; the antics of special cards always get their two seconds.
+- A shared link opens a new profile, not the list of names. On a phone that is already signed in it asks
+  who is coming. A name in use on another phone is never taken over without asking "Are you ...?".
+- From five players on, the others sit in one row of upright tiles, in playing order.
 - In rounds 1 and 2 a finished trick stays half a second longer, to read why it was won.
 - The 14s show their bonus instead of a crown, since a crown marks the winning card.
 - Online, the family list is visible to anyone with the address, because that is how you sign in.

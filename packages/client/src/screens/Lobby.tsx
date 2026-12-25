@@ -12,7 +12,7 @@ import {
 import { MAX_SEATS, MIN_SEATS } from '@pirate/engine';
 import type { RoomSnapshot, SeatInfo } from '@pirate/server/protocol';
 import { app, useApp } from '../app/app';
-import { Button, Sheet, Code } from '../app/ui';
+import { Button, Sheet, Code, SpeedChoice } from '../app/ui';
 import { faceOf, Portrait } from '../art/Portrait';
 
 /** The link to share. A page opened as "localhost" would share a link that works nowhere else. */
@@ -106,6 +106,10 @@ export function Lobby({ room }: { room: RoomSnapshot }) {
                 Set sail!
               </Button>
             </div>
+            <SpeedChoice
+              speed={room.speed}
+              onChange={(speed) => void app.try('setSpeed', { speed })}
+            />
             <p className="hint">
               {enough
                 ? 'Tap a seat to change it.'

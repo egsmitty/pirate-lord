@@ -5,14 +5,26 @@ import type { CharacterId, Level } from '@pirate/bots/characters';
  * What the phones and the server say to each other, as JSON over one WebSocket.
  * Raise PROTOCOL when a message changes shape: older pages then reload themselves.
  */
-export const PROTOCOL = 5;
+export const PROTOCOL = 6;
 
-/** How long the big moments last on the phones, in milliseconds. Bots wait for them too. */
-export const SHOW = { reveal: 5000, lord: 2600 } as const;
+/** How long the Pirate Lord's entrance lasts on the phones, in milliseconds. Bots wait for it too. */
+export const SHOW = { lord: 4200 } as const;
+/** And the antics of any other special card. */
+export const FLOURISH = 2000;
+
+/** How long cards stay and bots think, chosen by the host. Steady is the normal game. */
+export const SPEEDS = { calm: 2.3, steady: 1.5, quick: 1 } as const;
+export type Speed = keyof typeof SPEEDS;
+
+/** A finished trick stays this long at the quickest speed, and is then swept away. */
+export const HOLD = 1400;
+export const SWEEP = 300;
 
 /** In the first rounds a finished trick stays a little longer, to see who won it and why. */
 export const LEARNING = { rounds: 2, extra: 500 } as const;
-export const extraHold = (round: number): number => (round <= LEARNING.rounds ? LEARNING.extra : 0);
+/** How long a finished trick stays to be looked at. */
+export const trickHold = (round: number, speed: Speed): number =>
+  (HOLD + (round <= LEARNING.rounds ? LEARNING.extra : 0)) * SPEEDS[speed];
 
 export const AVATARS = [
   'parrot',
@@ -73,7 +85,10 @@ export interface RoomSnapshot {
   /** null while in the lobby. */
   view: PlayerView | null;
   events: RoomEvent[];
-  /** At the end of a round: who tapped "Next round", and when it moves on by itself. */
+  speed: Speed;
+  /** The bids are being shown, and nobody plays until everyone has tapped "Start round". */
+  starting: boolean;
+  /** Who tapped "Start round" or "Next round", and when the scorecard moves on by itself. */
   ready: boolean[];
   nextInMs: number | null;
 }
@@ -86,7 +101,8 @@ export interface GameInProgress {
 }
 
 export interface Home {
-  crew: { name: string; avatar: AvatarId }[];
+  /** `here` is someone playing at this moment: only they themselves should tap that name. */
+  crew: { name: string; avatar: AvatarId; here: boolean }[];
   games: GameInProgress[];
 }
 
@@ -127,7 +143,8 @@ export interface Requests {
    * passphrase too, or the `invite` of a table still in its lobby: whoever scanned that was invited.
    */
   signIn: {
-    ask: { name: string; passphrase?: string; invite?: string };
+    /** `takeOver` confirms that a name in use on another page is really yours. */
+    ask: { name: string; passphrase?: string; invite?: string; takeOver?: boolean };
     answer: { token: string; me: Profile };
   };
   signOut: { ask: object; answer: null };
@@ -142,6 +159,9 @@ export interface Requests {
   lobby: { ask: { change: LobbyChange }; answer: null };
   start: { ask: object; answer: null };
   act: { ask: { actionId: string; at: Moment; move: GameMove }; answer: null };
+  setSpeed: { ask: { speed: Speed }; answer: null };
+  /** Seen enough of the bids of this round. */
+  startRound: { ask: { round: number }; answer: null };
   /** Tapped away the show that came with snapshot `seq`; the table needn't wait for this person. */
   skipShow: { ask: { seq: number }; answer: null };
   handOver: { ask: { seat: number }; answer: null };
@@ -161,6 +181,7 @@ export type ErrorCode =
   | 'tooManyTries'
   | 'nameTaken'
   | 'noSuchName'
+  | 'nameInUse'
   | 'wrongPassphrase'
   | 'noSuchRoom'
   | 'alreadyStarted'

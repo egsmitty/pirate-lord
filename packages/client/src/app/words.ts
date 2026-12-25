@@ -1,5 +1,6 @@
 import {
   actsAs,
+  capturedPirates,
   ledSuit,
   STRINGS,
   suitOf,
@@ -42,7 +43,7 @@ export function stillNeeds(bid: number, took: number): string {
 export function whyWon(plays: readonly Play[]): string {
   const kinds = plays.map(actsAs);
   if (kinds.includes('lord'))
-    return kinds.includes('pirate') ? '+30 each, if exact' : 'Pirate Lord beats all';
+    return capturedPirates(plays).length ? '+30 each, if exact' : 'Pirate Lord beats all';
   const pirates = kinds.filter((kind) => kind === 'pirate').length;
   if (pirates) return pirates > 1 ? 'First Pirate wins' : 'Pirate beats every number';
   if (plays.some((play) => suitOf(play.card) === 'jolly'))

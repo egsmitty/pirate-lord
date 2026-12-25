@@ -216,6 +216,12 @@ export class Hub {
       case 'act':
         room.act(me.id, message.actionId, message.at, message.move);
         return null;
+      case 'setSpeed':
+        room.setSpeed(me.id, message.speed);
+        return null;
+      case 'startRound':
+        room.startRound(me.id, message.round);
+        return null;
       case 'skipShow':
         room.skipShow(me.id, message.seq);
         return null;
@@ -232,7 +238,9 @@ export class Hub {
   }
 
   private home(me: Profile | null): Home {
-    const crew = this.options.store.profiles().map(({ name, avatar }) => ({ name, avatar }));
+    const crew = this.options.store
+      .profiles()
+      .map(({ id, name, avatar }) => ({ name, avatar, here: this.pages.has(id) }));
     const games = [...this.rooms.values()]
       .filter((room) => me && !room.finished && room.seatOf(me.id) >= 0)
       .sort((a, b) => b.record.updated - a.record.updated)
@@ -282,6 +290,10 @@ export class Hub {
     this.checkInvited(page, ask);
     const profile = this.options.store.profileByName(ask.name.trim());
     if (!profile) throw new Refused('noSuchName', 'Nobody in the crew has that name.');
+    // Someone who just tapped the only name on the list must not push its owner off their seat.
+    const owner = this.pages.get(profile.id);
+    if (owner && owner !== page && !ask.takeOver)
+      throw new Refused('nameInUse', `${profile.name} is playing on another phone right now.`);
     return this.openSession(page, profile.id);
   }
 

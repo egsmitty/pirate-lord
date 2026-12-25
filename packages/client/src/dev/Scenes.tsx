@@ -20,6 +20,9 @@ import {
 import { Backdrop } from '../art/Backdrop';
 import { LeaderboardView } from '../screens/Leaderboard';
 import { Lobby } from '../screens/Lobby';
+import { NewProfile } from '../screens/SignIn';
+import { CardFace } from '../art/CardFace';
+import { CardAntic, WinAntic } from '../table/BigMoments';
 import { Table, type TableActions } from '../table/Table';
 
 /**
@@ -29,6 +32,8 @@ import { Table, type TableActions } from '../table/Table';
 const nothing: TableActions = {
   act: () => Promise.resolve(true),
   hurry() {},
+  startRound() {},
+  setSpeed() {},
   skipShow() {},
   note() {},
   leave() {},
@@ -105,6 +110,8 @@ function room(
     invite: 'KTRN/a1B2c3D4e5F6',
     seq: 1,
     fresh: true,
+    speed: 'steady',
+    starting: false,
     gameId: 'scene',
     seats: Array.from({ length: seats }, (_, i) => seatInfo(i)),
     me: 0,
@@ -179,6 +186,20 @@ const scenes: Record<string, () => React.ReactNode> = {
       ),
     ),
   captured: () => tookTrick(4, (s) => bonusInTrick(s.trick).pirates > 0),
+  antics: () => <Antics />,
+  parrotwin: () => tookTrick(4, suitWins('parrot')),
+  jollywin: () => tookTrick(6, suitWins('jolly')),
+  invited: () => (
+    <main className="screen signin">
+      <NewProfile
+        passphrase={false}
+        first="cat"
+        back="I’ve played before"
+        onBack={() => {}}
+        onKnown={() => {}}
+      />
+    </main>
+  ),
   landed: () => tookTrick(4, (s) => mineNow(s) && wonBy(s) === s.bids[0]),
   broke: () => tookTrick(8, (s) => mineNow(s) && wonBy(s) === s.bids[0]! + 1),
   chatter6: () => waitingWith(6),
@@ -195,6 +216,7 @@ const scenes: Record<string, () => React.ReactNode> = {
         says(5, 'Four pirates walk into a round. It is a long and wide speech bubble.'),
       ),
     ),
+  play5: () => table(room(find(5, inRound(9, myTurn(3)), blocked), 5)),
   play6: () => table(room(find(6, inRound(10, myTurn(4)), blocked), 6)),
   play7: () =>
     table(
@@ -256,6 +278,21 @@ const scenes: Record<string, () => React.ReactNode> = {
         { nextInMs: 24000 },
       ),
     ),
+  scorewait: () =>
+    table(
+      longNames(
+        room(
+          game(
+            4,
+            5,
+            inRound(6, (s) => s.phase === 'roundEnd'),
+          ),
+          4,
+          { nextInMs: 24000 },
+        ),
+      ),
+    ),
+  revealwait: () => table(longNames(revealRoom(8))),
   scorecard8: () =>
     table(
       room(
@@ -293,6 +330,29 @@ const scenes: Record<string, () => React.ReactNode> = {
 };
 
 const wonBy = (state: GameState) => viewFor(state, 0).took[0];
+const suitWins = (suit: string) => (state: GameState) => {
+  const won = state.trick.find((play) => play.seat === state.tricks.at(-1)!.winner)!;
+  const card = info(won.card);
+  return card.kind === 'number' && card.suit === suit;
+};
+/** Every antic at once, to look at them side by side. */
+const Antics = () => (
+  <div
+    style={{
+      display: 'grid',
+      gridTemplateColumns: 'repeat(4, 72px)',
+      gap: '46px 52px',
+      padding: '50px 40px',
+    }}
+  >
+    {[61, 62, 63, 64, 65, 66, 56, 6, 20, 34, 48].map((card, i) => (
+      <div key={card} style={{ position: 'relative', width: 72, height: 101 }}>
+        <CardFace card={card} />
+        {i < 7 ? <CardAntic card={card} /> : <WinAntic card={card} delay={0} />}
+      </div>
+    ))}
+  </div>
+);
 const mineNow = (state: GameState) => state.tricks.at(-1)!.winner === 0;
 const tookTrick = (seats: number, wanted: (state: GameState) => boolean) =>
   table(
@@ -317,17 +377,30 @@ const waitingWith = (seats: number) =>
       says(seats - 2, 'Four pirates walk into a round. It is a long and wide speech bubble.'),
     ),
   );
-const reveal = (seats: number) =>
-  table(
-    room(
-      game(
-        seats,
-        5,
-        inRound(8, (s) => s.phase === 'playing'),
-      ),
+/** Everyone has the longest name there is, and all but one have tapped. */
+const longNames = (it: RoomSnapshot): RoomSnapshot => ({
+  ...it,
+  seats: it.seats.map((seat, i) => ({
+    ...seat,
+    present: true,
+    name: i % 2 ? 'WILHELMINAMMMM' : 'Grandma Winnie',
+  })),
+  ready: it.seats.map((_, i) => i !== 1),
+});
+const reveal = (seats: number) => table(revealRoom(seats));
+const revealRoom = (seats: number) =>
+  room(
+    game(
       seats,
-      { events: [{ type: 'revealed' }] },
+      5,
+      inRound(8, (s) => s.phase === 'playing'),
     ),
+    seats,
+    {
+      events: [{ type: 'revealed' }],
+      starting: true,
+      ready: Array(seats).fill(false) as boolean[],
+    },
   );
 
 function table(

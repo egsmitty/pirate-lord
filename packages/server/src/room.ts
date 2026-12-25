@@ -17,7 +17,7 @@ import {
   type GameState,
 } from '@pirate/engine';
 import { chatter } from './chatter';
-import { LEARNING } from './protocol';
+import { LEARNING, SPEEDS } from './protocol';
 import type {
   ErrorCode,
   GameMove,
@@ -28,6 +28,7 @@ import type {
   RoomSnapshot,
   SeatInfo,
   ServerMessage,
+  Speed,
 } from './protocol';
 import type { FinishedSeat, RoomRecord, Seat, Store } from './store';
 import type { Timings } from './timings';
@@ -83,6 +84,8 @@ export class Room {
   private watch: NodeJS.Timeout | null = null;
   private nextRoundAt: number | null = null;
   private dropped = false;
+  /** The bids are on show: until when at most, and who has seen enough. Null while playing. */
+  private reveal: { until: number; seen: Set<string> } | null = null;
   /** Until when the phones are busy with a big moment, which snapshot brought it, and who had enough. */
   private showUntil = 0;
   private showSeq = -1;
@@ -119,6 +122,9 @@ export class Room {
   /** What the QR code carries. Only a table in its lobby can be joined, so only then is there one. */
   get invite(): string | null {
     return this.inLobby ? `${this.code}/${this.key}` : null;
+  }
+  get speed(): Speed {
+    return this.record.speed ?? 'steady';
   }
   get finished(): boolean {
     return this.state?.phase === 'gameOver';
@@ -315,6 +321,15 @@ export class Room {
       throw new Refused('notAllowed', 'Only the host can do that.');
   }
 
+  /** Also in the middle of a game: a table notices only then that it wants more time. */
+  setSpeed(profileId: string, speed: Speed): void {
+    this.needHost(profileId);
+    this.record.speed = speed;
+    this.save();
+    this.publish();
+    this.arm();
+  }
+
   // --- Playing
 
   act(profileId: string, actionId: string, at: Moment, move: GameMove): void {
@@ -383,6 +398,27 @@ export class Room {
     else this.commit({ type: 'next' }, { type: 'deal' });
   }
 
+  /** Seen the bids. Play begins when everyone here has. */
+  startRound(profileId: string, round: number): void {
+    if (!this.reveal || round !== this.round || this.reveal.seen.has(profileId)) return;
+    this.reveal.seen.add(profileId);
+    if (!this.everyoneHasSeen()) this.publish();
+    this.arm();
+  }
+
+  private everyoneHasSeen(): boolean {
+    // With nobody looking there is no hurry: a phone may only have blinked off.
+    return (
+      this.viewers.size > 0 && [...this.viewers.keys()].every((id) => this.reveal!.seen.has(id))
+    );
+  }
+
+  private endReveal(): void {
+    this.reveal = null;
+    this.publish();
+    this.arm();
+  }
+
   /** Applies actions, saves them, and only then tells everyone. All of them happen, or none. */
   private commit(...actions: Action[]): void {
     const before = this.state!;
@@ -403,6 +439,10 @@ export class Room {
     this.actionCount += steps.length;
     this.state = state;
     this.events.push(...events, ...(line ? [line] : []));
+    if (events.some((event) => event.type === 'revealed'))
+      this.reveal = { until: Date.now() + this.world.timings.reveal, seen: new Set() };
+    else if (state.phase !== 'playing' || events.some((event) => event.type === 'played'))
+      this.reveal = null;
     this.publish();
     this.startShow(state, events);
     this.arm();
@@ -447,7 +487,12 @@ export class Room {
       return;
     }
     const { timings } = this.world;
-    const pause = () => randomInt(timings.botMin, timings.botMax + 1);
+    const slow = SPEEDS[this.speed];
+    // Everybody should have seen what the last card does.
+    const last = state.trick.at(-1);
+    const antics = last && ['pirate', 'tigress', 'escape'].includes(info(last.card).kind);
+    const flourish = antics ? timings.flourish : 0;
+    const pause = () => slow * randomInt(timings.botMin, timings.botMax + 1);
     const later = (ms: number, work: () => void) => {
       this.step = setTimeout(work, ms);
     };
@@ -464,8 +509,12 @@ export class Room {
         return later(pause() + (first ? timings.deal : 0), () => this.botBid(seat));
       }
       case 'playing': {
+        if (this.reveal) {
+          const left = this.everyoneHasSeen() ? 0 : Math.max(0, this.reveal.until - Date.now());
+          return later(left, () => this.endReveal());
+        }
         const seat = turnOf(state)!;
-        const watch = this.showLeft();
+        const watch = this.showLeft() + flourish;
         if (hasGhost(state.config.seats) && seat === GHOST)
           return later(watch + pause(), () => this.commit({ type: 'ghostPlay' }));
         if (this.brainOf(seat)) later(watch + pause(), () => this.botPlay(seat));
@@ -473,7 +522,7 @@ export class Room {
       }
       case 'trickEnd': {
         const learning = state.round <= LEARNING.rounds ? timings.learning : 0;
-        const hold = this.showLeft() + timings.hold + learning;
+        const hold = this.showLeft() + flourish + slow * (timings.hold + learning);
         return later(hold + timings.sweep, () => this.commit({ type: 'sweep' }));
       }
       case 'roundEnd': {
@@ -489,17 +538,11 @@ export class Room {
   }
 
   private startShow(state: GameState, events: RoomEvent[]): void {
-    const { reveal, lord } = this.world.timings;
     const last = state.trick.at(-1);
     const called = events.some((event) => event.type === 'played') && last;
-    const length = events.some((event) => event.type === 'revealed')
-      ? reveal
-      : called && info(called.card).kind === 'lord'
-        ? lord
-        : 0;
-    if (!length) return;
+    if (!called || info(called.card).kind !== 'lord') return;
     // Someone may still be watching the show before this one.
-    this.showUntil = Date.now() + this.showLeft() + length;
+    this.showUntil = Date.now() + this.showLeft() + this.world.timings.lord;
     this.showSeq = this.seq;
     this.skipped.clear();
   }
@@ -608,7 +651,13 @@ export class Room {
       host: this.seatOf(this.record.hostId),
       view: this.state && viewFor(this.state, me),
       events,
-      ready: this.record.seats.map((seat, i) => seat.kind === 'bot' || this.ready.has(i)),
+      speed: this.speed,
+      starting: this.reveal !== null,
+      ready: this.record.seats.map(
+        (seat, i) =>
+          seat.kind === 'bot' ||
+          (this.reveal ? this.reveal.seen.has(seat.profileId) : this.ready.has(i)),
+      ),
       nextInMs: this.nextRoundAt === null ? null : Math.max(0, this.nextRoundAt - Date.now()),
     };
   }

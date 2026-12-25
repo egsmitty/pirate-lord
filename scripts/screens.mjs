@@ -10,7 +10,7 @@ import { chromium } from '@playwright/test';
 
 const SIZES = ['360x550', '375x629', '390x664', '412x839', '667x320', '750x342', '863x360'];
 const SCENES =
-  'lobby lobby8 lobbyguest bid1 bid10 bid2 reveal2 reveal4 reveal8 lord specials captured landed broke chatter6 chatter8 play4 play8 play6 play7 ghost tigress waiting won8 won4 scorecard scorecard8 sheet8 last rules howto menu podium leaderboard'.split(
+  'lobby lobby8 lobbyguest bid1 bid10 bid2 reveal2 reveal4 reveal8 lord specials captured parrotwin jollywin invited landed broke chatter6 chatter8 play4 play5 play8 play6 play7 ghost tigress waiting won8 won4 scorecard scorewait revealwait scorecard8 sheet8 last rules howto menu podium leaderboard'.split(
     ' ',
   );
 /** Screens outside the table, reached through the real app and a real server. */
@@ -115,7 +115,11 @@ for (const size of sizes) {
     await page.evaluate(() => document.fonts.ready);
     if (scene === 'tigress') await page.locator('[data-card="66"]').click();
     await page.waitForTimeout(
-      scene.startsWith('reveal') ? 3900 : scene.startsWith('won') ? 600 : 1300,
+      scene.startsWith('reveal')
+        ? 6300
+        : scene.startsWith('won') || scene.endsWith('win')
+          ? 900
+          : 1300,
     );
     await page.screenshot({ path: `.cache/screens/${scene}-${size}.png` });
     const found = await page.evaluate(() => {
@@ -143,6 +147,9 @@ for (const size of sizes) {
       ))
         if (shown(el) && el.scrollWidth > el.clientWidth + 1)
           seen.push(`too wide ${name(el)} ${el.scrollWidth}>${el.clientWidth}`);
+      for (const el of document.querySelectorAll('button:not(.hand-card)'))
+        if (shown(el) && el.scrollWidth > el.clientWidth + 1)
+          seen.push(`spills out ${name(el)} ${el.scrollWidth}>${el.clientWidth}`);
       for (const el of document.querySelectorAll('.bid'))
         if (el.scrollHeight > el.clientHeight + 1)
           seen.push(`too tall ${name(el)} ${el.scrollHeight}>${el.clientHeight}`);

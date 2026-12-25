@@ -1,6 +1,6 @@
 import { CHARACTER_IDS, LEVELS } from '@pirate/bots';
 import { z } from 'zod';
-import { AVATARS, type ClientMessage } from './protocol';
+import { AVATARS, SPEEDS, type ClientMessage, type Speed } from './protocol';
 
 /** Every message from a phone is checked here before anything else looks at it. */
 const id = z.string().min(1).max(64);
@@ -25,7 +25,14 @@ const message = z.discriminatedUnion('type', [
     passphrase,
     invite,
   }),
-  z.object({ type: z.literal('signIn'), id, name: z.string().max(100), passphrase, invite }),
+  z.object({
+    type: z.literal('signIn'),
+    id,
+    name: z.string().max(100),
+    passphrase,
+    invite,
+    takeOver: z.boolean().optional(),
+  }),
   plain('signOut'),
   plain('home'),
   z.object({ type: z.literal('createRoom'), id, vsBots: z.boolean() }),
@@ -68,6 +75,12 @@ const message = z.discriminatedUnion('type', [
       z.object({ type: z.literal('next') }),
     ]),
   }),
+  z.object({
+    type: z.literal('setSpeed'),
+    id,
+    speed: z.enum(Object.keys(SPEEDS) as [Speed]),
+  }),
+  z.object({ type: z.literal('startRound'), id, round: z.number() }),
   z.object({ type: z.literal('skipShow'), id, seq: z.number() }),
   z.object({ type: z.literal('handOver'), id, seat }),
   plain('endGame'),

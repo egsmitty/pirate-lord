@@ -11,6 +11,7 @@ import { autoplay, Phone } from './phone';
 
 const FAST = {
   reveal: 0,
+  flourish: 0,
   lord: 0,
   deal: 1,
   botMin: 1,
@@ -84,7 +85,7 @@ describe('signing in', () => {
     await expect(other.ask('signIn', { name: 'Nobody' })).rejects.toMatchObject({
       code: 'noSuchName',
     });
-    const { me, token } = await other.ask('signIn', { name: 'ana' });
+    const { me, token } = await other.ask('signIn', { name: 'ana', takeOver: true });
     expect(me.name).toBe('Ana');
     expect(token).not.toBe(ana.token);
     expect(store.session(token)).toBeNull();
@@ -108,7 +109,7 @@ describe('signing in', () => {
       code: 'wrongPassphrase',
     });
     await expect(elsewhere.ask('createRoom', { vsBots: false })).rejects.toBeTruthy();
-    await elsewhere.ask('signIn', { name: 'Ana', passphrase: ' Kraken soup' });
+    await elsewhere.ask('signIn', { name: 'Ana', passphrase: ' Kraken soup', takeOver: true });
     await elsewhere.ask('createRoom', { vsBots: false });
     // A phone that is signed in is never asked again.
     const back = await Phone.open(server.port, token);
@@ -155,6 +156,15 @@ describe('signing in', () => {
     await expect(
       thief.ask('signIn', { name: 'Ana', passphrase: 'Kraken Soup' }),
     ).rejects.toMatchObject({ code: 'tooManyTries' });
+  });
+
+  it('a name in use on another phone is not taken without asking', async () => {
+    const ana = await Phone.join(server.port, 'Ana');
+    const dad = await Phone.open(server.port);
+    await expect(dad.ask('signIn', { name: 'Ana' })).rejects.toMatchObject({ code: 'nameInUse' });
+    expect(ana.messages.some((message) => message.type === 'replaced')).toBe(false);
+    await dad.ask('signIn', { name: 'Ana', takeOver: true });
+    await ana.until(() => ana.messages.some((message) => message.type === 'replaced'));
   });
 
   it('the newest page of a profile wins and the other is told', async () => {
@@ -330,7 +340,7 @@ describe('the big moments', () => {
     }
   };
 
-  it('bots wait until the bids have been seen, but no longer when everybody skips', async () => {
+  it('bots wait until the bids have been seen, but no longer when everybody is ready', async () => {
     const patient = await botLeads(1);
     let since = Date.now();
     await patient[0]!.until(cardOut);
@@ -338,13 +348,33 @@ describe('the big moments', () => {
 
     const [ana, ben] = (await botLeads(2)) as [Phone, Phone];
     since = Date.now();
-    const { seq } = shown(ana)!.room;
-    await ana.ask('skipShow', { seq });
+    const { round } = ana.room!.view!;
+    expect(ana.room).toMatchObject({ starting: true, ready: [false, false, true, true] });
+    await ana.ask('startRound', { round });
+    await ben.until((room) => room?.ready[0] === true);
     await new Promise((resolve) => setTimeout(resolve, 150));
-    expect(cardOut(ana.room)).toBe(false); // Ben is still watching.
-    await ben.ask('skipShow', { seq });
+    expect(cardOut(ana.room)).toBe(false); // Ben is still reading the bids.
+    expect(ana.room!.starting).toBe(true);
+    await ben.ask('startRound', { round });
     await ana.until(cardOut);
+    expect(ana.room!.starting).toBe(false);
     expect(Date.now() - since).toBeLessThan(REVEAL - 100);
+  });
+
+  it('only the host sets the speed, and it survives a restart', async () => {
+    const [ana, ben] = (await table(2)) as [Phone, Phone];
+    expect(ana.room!.speed).toBe('steady');
+    await expect(ben.ask('setSpeed', { speed: 'quick' })).rejects.toMatchObject({
+      code: 'notAllowed',
+    });
+    await ana.ask('setSpeed', { speed: 'calm' });
+    await ben.until((room) => room?.speed === 'calm');
+    const { code } = ana.room!;
+    await shutDown();
+    await launch();
+    const back = await Phone.open(server.port, ana.token);
+    await back.ask('joinRoom', { code });
+    expect(back.room!.speed).toBe('calm');
   });
 
   it('a phone that blinks on and off does not make the table wait again', async () => {
@@ -362,10 +392,11 @@ describe('the big moments', () => {
 
 describe('phones that come and go', () => {
   it('a new phone reclaims the seat by name', async () => {
-    const [, ben] = await table(2, 1);
+    const [ana, ben] = await table(2, 1);
     const hand = ben!.room!.view!.hand;
     const { code } = ben!.room!;
     ben!.drop();
+    await ana!.until((room) => room?.seats[1]?.present === false);
     const fresh = await Phone.open(server.port);
     const { me } = await fresh.ask('signIn', { name: 'ben' });
     expect(me.name).toBe('Ben');

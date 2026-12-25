@@ -281,8 +281,13 @@ describe('scoring', () => {
     expect(bonusPoints(bonusInTrick(trick('J14, P2')))).toBe(20);
   });
   it('bonus: +30 for each Pirate captured by the Pirate Lord, a declared Tigress included', () => {
-    expect(bonusPoints(bonusInTrick(trick('Lord, Pirate, Tig:P, Pirate')))).toBe(90);
-    expect(bonusPoints(bonusInTrick(trick('Lord, Pirate, Tig:E')))).toBe(30);
+    expect(bonusPoints(bonusInTrick(trick('Pirate, Tig:P, Pirate, Lord')))).toBe(90);
+    expect(bonusPoints(bonusInTrick(trick('Pirate, Tig:E, Lord')))).toBe(30);
+  });
+  it('bonus: a Pirate played after the Pirate Lord is not captured', () => {
+    expect(bonusPoints(bonusInTrick(trick('Lord, Pirate, Tig:P')))).toBe(0);
+    expect(bonusPoints(bonusInTrick(trick('Pirate, Lord, Pirate')))).toBe(30);
+    expect(winnerOf('Lord, Pirate, Tig:P')).toBe(1);
   });
   it('a Pirate beating another Pirate captures nothing', () => {
     expect(bonusPoints(bonusInTrick(trick('Pirate, Pirate')))).toBe(0);

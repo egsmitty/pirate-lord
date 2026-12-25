@@ -81,14 +81,44 @@ export function layHand(count: number, screen: Size, landscape: boolean): HandLa
   };
 }
 
-/** Places around the table for `count` people, from the middle: me at the bottom, then clockwise. */
-export function circle(count: number, { width, height }: Size): { x: number; y: number }[] {
-  const across = Math.min(330, Math.max(0, width - SEAT.width - 8) / 2);
-  const down = Math.min(290, Math.max(0, height - SEAT.height - 12) / 2);
+/** A picture with its coin and name, at its smallest. */
+export const SEAT: Size = { width: 82, height: 88 };
+/** What stands in the middle of the circle: a compass, who starts, and the button. */
+export const HUB = {
+  upright: { left: -92, right: 92, top: -40, bottom: 150 },
+  sideways: { left: -166, right: 166, top: -46, bottom: 46 },
+};
+
+/**
+ * Places around the table for `count` people, from the middle: me at the bottom, then clockwise.
+ * `stretch` pushes them from an ellipse towards the edges of the screen.
+ */
+function circle(count: number, { width, height }: Size, scale: number, stretch: number) {
+  const across = Math.min(330, Math.max(0, width - SEAT.width * scale - 8) / 2);
+  const down = Math.min(290, Math.max(0, height - SEAT.height * scale - 12) / 2);
+  const push = (part: number) => Math.max(-1, Math.min(1, part * stretch));
   return Array.from({ length: count }, (_, i) => {
     const angle = Math.PI / 2 + (i * 2 * Math.PI) / count;
-    return { x: Math.cos(angle) * across, y: Math.sin(angle) * down };
+    return { x: push(Math.cos(angle)) * across, y: push(Math.sin(angle)) * down };
   });
 }
-/** A picture with its coin and name. */
-export const SEAT: Size = { width: 82, height: 88 };
+
+/** The biggest pictures with which nobody touches a neighbor or the middle. */
+export function fitCircle(count: number, size: Size) {
+  const hub = size.width > size.height ? HUB.sideways : HUB.upright;
+  for (const scale of [1.6, 1.5, 1.4, 1.3, 1.2, 1.1, 1])
+    for (const stretch of [1, 1.15, 1.3, 1.45]) {
+      const [w, h] = [SEAT.width * scale, SEAT.height * scale];
+      const spots = circle(count, size, scale, stretch);
+      const fits = spots.every(
+        ({ x, y }, i) =>
+          (x + w / 2 <= hub.left ||
+            x - w / 2 >= hub.right ||
+            y + h / 2 <= hub.top ||
+            y - h / 2 >= hub.bottom) &&
+          spots.every((it, j) => i === j || Math.abs(it.x - x) >= w || Math.abs(it.y - y) >= h),
+      );
+      if (fits) return { scale, spots };
+    }
+  return { scale: 1, spots: circle(count, size, 1, 1) };
+}

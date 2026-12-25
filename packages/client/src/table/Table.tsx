@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { hasGhost, info, type Card, type Declared } from '@pirate/engine';
-import type { GameMove, RoomSnapshot } from '@pirate/server/protocol';
+import type { GameMove, RoomSnapshot, Speed } from '@pirate/server/protocol';
 import { buzz, useSize } from '../app/device';
 import { bidSum, plural, stillNeeds, suitName, total, whyWon } from '../app/words';
-import { Button, Confirm, Sheet, Code } from '../app/ui';
+import { Button, Confirm, Sheet, Code, SpeedChoice } from '../app/ui';
 import { HowTo } from '../screens/HowTo';
 import { RuleCard } from '../screens/Rules';
 import { LordShow, Reveal } from './BigMoments';
@@ -21,6 +21,8 @@ import { LastTrick, Trick } from './Trick';
 export interface TableActions {
   act(move: GameMove): Promise<boolean>;
   hurry(): void;
+  startRound(round: number): void;
+  setSpeed(speed: Speed): void;
   skipShow(seq: number): void;
   note(text: string): void;
   leave(): void;
@@ -243,7 +245,9 @@ export function Table({
           />
         )}
       </div>
-      {show === 'reveal' && <Reveal room={room} onSkip={skip} />}
+      {show === 'reveal' && (
+        <Reveal key={view.round} room={room} onStart={() => actions.startRound(view.round)} />
+      )}
       {show === 'lord' && <LordShow room={room} onSkip={skip} />}
       {shield && <div className="shield" />}
       {extra}
@@ -340,6 +344,7 @@ function Menu({
         Pirates chatter
         <i>{banter ? 'On' : 'Off'}</i>
       </button>
+      {host && <SpeedChoice speed={room.speed} onChange={actions.setSpeed} />}
       <Button icon="book" onClick={() => onOpen('howto')}>
         How to play
       </Button>

@@ -25,6 +25,11 @@ export interface AppState {
   me: Profile | null;
   welcome: Welcome | null;
   room: RoomSnapshot | null;
+  /**
+   * An invitation was opened on a phone that already belongs to someone (their name, if known). It asks
+   * first: a link must never quietly play as whoever used this phone before.
+   */
+  returning: string | null;
   /** The code from a scanned or tapped link, until it has been used. */
   invite: string | null;
   /** The secret part of that link. With it nobody asks for the passphrase. */
@@ -43,6 +48,7 @@ class App {
     replaced: false,
     me: null,
     welcome: null,
+    returning: linkCode && load('token') ? (load('name') ?? '') : null,
     room: null,
     invite: linkCode?.toUpperCase() ?? null,
     inviteKey: linkKey ?? null,
@@ -87,12 +93,13 @@ class App {
 
   private async introduce(): Promise<void> {
     try {
-      const welcome = await this.net.hello(load('token'));
+      const welcome = await this.net.hello(this.state.returning === null ? load('token') : null);
       if (!welcome) return; // An outdated page, about to reload.
       if (this.offlineTimer) clearTimeout(this.offlineTimer);
       this.offlineTimer = null;
       this.startOver = true;
-      if (!welcome.me) save('token', null);
+      if (welcome.me) save('name', welcome.me.name);
+      else if (this.state.returning === null) save('token', null);
       this.set({ welcome, me: welcome.me, ready: true, offline: false });
       if (welcome.me) await this.returnToTable();
     } catch {
@@ -120,6 +127,12 @@ class App {
       this.set({ room: null });
       if (invite) this.note(error.message);
     }
+  }
+
+  /** The answer to "Is that you?" on an invitation. */
+  async comeBack(itsMe: boolean): Promise<void> {
+    this.set({ returning: null });
+    if (itsMe) await this.introduce();
   }
 
   private usedInvite(): void {
@@ -200,10 +213,15 @@ class App {
   }
 
   /** Online, the family passphrase is typed once on each phone, which then remembers it. */
-  async signIn(name: string, typed?: string): Promise<void> {
+  async signIn(name: string, typed?: string, takeOver = false): Promise<void> {
     const passphrase = typed ?? load('passphrase');
     await this.enter(
-      this.net.ask('signIn', { name, ...(passphrase && { passphrase }), ...this.invited() }),
+      this.net.ask('signIn', {
+        name,
+        ...(passphrase && { passphrase }),
+        ...this.invited(),
+        ...(takeOver && { takeOver }),
+      }),
     );
     if (typed) save('passphrase', typed);
   }
@@ -223,6 +241,7 @@ class App {
   private async enter(answer: Promise<{ token: string; me: Profile }>): Promise<void> {
     const { token, me } = await answer;
     save('token', token);
+    save('name', me.name);
     this.set({ me });
     await this.refreshHome();
     if (this.state.invite) await this.returnToTable();
@@ -307,6 +326,10 @@ class App {
   /** Impatient tap: finish the animation now. */
   hurry(): void {
     this.playback.jump();
+  }
+
+  startRound(round: number): void {
+    this.net.ask('startRound', { round }).catch(() => {});
   }
 
   /** The table waits for a big moment only as long as somebody is watching. */

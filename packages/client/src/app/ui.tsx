@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { CardFace } from '../art/CardFace';
 import type { Card } from '@pirate/engine';
+import type { Speed } from '@pirate/server/protocol';
 
 const ICONS = {
   back: 'M11 5 4 12 11 19M5 12H20',
@@ -29,6 +30,32 @@ export const Code = ({ code }: { code: string }) => (
     ))}
   </strong>
 );
+
+/** How fast bots play and tricks are swept away. Only the host decides. */
+export function SpeedChoice({
+  speed,
+  onChange,
+}: {
+  speed: Speed;
+  onChange: (speed: Speed) => void;
+}) {
+  return (
+    <div className="speeds" role="radiogroup" aria-label="Game speed">
+      <b aria-hidden>Speed</b>
+      {(['calm', 'steady', 'quick'] as const).map((it) => (
+        <button
+          key={it}
+          type="button"
+          role="radio"
+          aria-checked={it === speed}
+          onClick={() => onChange(it)}
+        >
+          {{ calm: 'Calm', steady: 'Steady', quick: 'Quick' }[it]}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /** The few building blocks every screen shares. */
 export function Button({
@@ -117,12 +144,14 @@ export function Confirm({
   title,
   children,
   yes,
+  no = 'Cancel',
   onYes,
   onNo,
 }: {
   title: string;
   children: ReactNode;
   yes: string;
+  no?: string;
   onYes: () => void;
   onNo: () => void;
 }) {
@@ -133,7 +162,7 @@ export function Confirm({
       className="small"
       footer={
         <>
-          <Button onClick={onNo}>Cancel</Button>
+          <Button onClick={onNo}>{no}</Button>
           <Button kind="danger" onClick={onYes}>
             {yes}
           </Button>

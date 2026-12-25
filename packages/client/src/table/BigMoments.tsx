@@ -1,12 +1,14 @@
-import type { CSSProperties, ReactNode } from 'react';
-import { GHOST } from '@pirate/engine';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { CARDS, GHOST, info, type Card } from '@pirate/engine';
 import type { RoomSnapshot } from '@pirate/server/protocol';
-import { useSize } from '../app/device';
-import { plural } from '../app/words';
+import { calm, useSize } from '../app/device';
+import { Button } from '../app/ui';
+import { bidSum } from '../app/words';
+import { CoinAntic, EscapeAntic, PirateAntic, SuitAntic, TigressAntic } from '../art/Antics';
 import { Picture } from '../art/ink';
 import { LordArt } from '../art/people';
 import { faceOf, Portrait } from '../art/Portrait';
-import { circle } from './layout';
+import { fitCircle } from './layout';
 import { seatName } from './names';
 
 /** The whole screen is the button; this one is for keyboards and screen readers, and says so. */
@@ -35,29 +37,50 @@ function Stage({
 
 const wait = (seconds: number): CSSProperties => ({ animationDelay: `${seconds}s` });
 
-/** Yo ho ho! Everybody's bid at once, in a circle, and a compass that finds who starts. */
-export function Reveal({ room, onSkip }: { room: RoomSnapshot; onSkip: () => void }) {
+/** When the last coin has turned over and the compass is still, in milliseconds. */
+const SETTLED = 5600;
+
+/**
+ * Yo ho ho! Everybody's bid at once, in a circle, and a compass that finds who starts. It stays
+ * until everyone at the table has seen enough.
+ */
+export function Reveal({ room, onStart }: { room: RoomSnapshot; onStart: () => void }) {
   const view = room.view!;
   const [ref, size] = useSize<HTMLDivElement>();
+  const stage = useRef<HTMLDivElement>(null);
+  const [settled, setSettled] = useState(calm);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(true), SETTLED);
+    return () => clearTimeout(timer);
+  }, []);
+  /** A tap turns all the coins over at once; it never starts the round. */
+  const settle = () => {
+    setSettled(true);
+    for (const it of stage.current?.getAnimations({ subtree: true }) ?? [])
+      // One that goes on forever has no end to jump to, and would throw.
+      if (it.effect?.getComputedTiming().iterations !== Infinity) it.finish();
+  };
   const everyone = Array.from({ length: view.seats }, (_, i) => (view.me + i) % view.seats);
   if (view.seats === 2) everyone.push(GHOST);
-  const spots = circle(everyone.length, size);
+  const { spots, scale } = fitCircle(everyone.length, size);
   const first = view.order[0]!;
   const at = spots[everyone.indexOf(first)]!;
   const heading = (Math.atan2(at.y, at.x) * 180) / Math.PI + 90;
   const sum = view.bids.reduce<number>((all, bid) => all + (bid ?? 0), 0);
   const leader = seatName(room, first);
+  const ready = room.ready[view.me] ?? false;
+  const waiting = room.seats.filter((it, i) => !room.ready[i] && it.present).map((it) => it.name);
   return (
-    <Stage className="reveal" onSkip={onSkip}>
+    <div className="show reveal" ref={stage} onClick={settled ? undefined : settle}>
       <div className="fill" ref={ref} />
       <p className="yoho" aria-label="Yo ho ho!">
         {['Yo', 'ho', 'ho!'].map((word, i) => (
-          <span key={i} style={wait(i * 0.27)} aria-hidden>
+          <span key={i} style={wait(i * 0.4)} aria-hidden>
             {word}
           </span>
         ))}
       </p>
-      <ul>
+      <ul style={{ '--grow': scale } as CSSProperties}>
         {everyone.map((seat, i) => {
           const it = room.seats[seat];
           return (
@@ -66,12 +89,12 @@ export function Reveal({ room, onSkip }: { room: RoomSnapshot; onSkip: () => voi
               className={seat === first ? 'first' : ''}
               style={{
                 translate: `calc(${spots[i]!.x}px - 50%) calc(${spots[i]!.y}px - 50%)`,
-                ...wait(1.05 + i * 0.05),
+                ...wait(1.7 + i * 0.08),
               }}
             >
               <Portrait face={it ? faceOf(it) : { kind: 'ghost' }} />
               {it ? (
-                <b className="coin" style={wait(1.35 + i * 0.13)}>
+                <b className="coin" style={wait(2.2 + i * 0.2)}>
                   {view.bids[seat]}
                 </b>
               ) : (
@@ -82,7 +105,7 @@ export function Reveal({ room, onSkip }: { room: RoomSnapshot; onSkip: () => voi
           );
         })}
       </ul>
-      <div className="course" role="status">
+      <div className="course">
         <svg viewBox="-50 -50 100 100" aria-hidden>
           <circle r="46" />
           <path className="ticks" d="M0-43V-36M0 43V36M-43 0H-36M43 0H36" />
@@ -91,21 +114,27 @@ export function Reveal({ room, onSkip }: { room: RoomSnapshot; onSkip: () => voi
             <path className="south" d="M0 28 9 0H-9Z" />
           </g>
         </svg>
-        <p>
-          <strong>{leader === 'You' ? 'You start!' : `${leader} starts`}</strong>
-          <span>
-            {plural(sum, 'trick')} bid, {view.dealt} to win
-          </span>
-          <em>
-            {sum > view.dealt
-              ? 'Someone’s going overboard!'
-              : sum < view.dealt
-                ? 'Somebody will win too many…'
-                : 'There’s just enough for all.'}
-          </em>
+        <p role="status">
+          <strong className={leader.length > 9 ? 'long' : ''}>
+            {leader === 'You' ? 'You start!' : `${leader} starts`}
+          </strong>
+          <span>{bidSum(sum, view.dealt)}</span>
         </p>
+        {settled && (
+          <div className="begin">
+            <Button kind="main" disabled={ready} onClick={onStart}>
+              {ready ? (
+                <span className="wait-for">
+                  Waiting for {waiting.length === 1 ? waiting[0] : `${waiting.length} more`}
+                </span>
+              ) : (
+                'Start round'
+              )}
+            </Button>
+          </div>
+        )}
       </div>
-    </Stage>
+    </div>
   );
 }
 
@@ -178,41 +207,26 @@ export function Confetti() {
   );
 }
 
-/** What flashes over a special card as it lands. */
-export function CardEffect({ kind }: { kind: string }) {
-  if (kind === 'pirate')
-    return (
-      <svg className="effect slash" viewBox="0 0 100 140" aria-hidden>
-        <path pathLength="1" d="M-8 18Q60 50 108 126" />
-        <path pathLength="1" d="M108 18Q40 50-8 126" style={wait(0.38)} />
-      </svg>
-    );
-  if (kind === 'tigress')
-    return (
-      <svg className="effect claws" viewBox="0 0 100 140" aria-hidden>
-        {[0, 24, 48].map((x, i) => (
-          <path
-            key={x}
-            pathLength="1"
-            d={`M${44 + x} 8Q${36 + x} 70 ${8 + x} 134`}
-            style={wait(0.25 + i * 0.06)}
-          />
-        ))}
-      </svg>
-    );
-  if (kind === 'escape')
-    return (
-      <svg className="effect splash" viewBox="0 0 100 140" aria-hidden>
-        {[-34, -16, 0, 17, 35].map((x, i) => (
-          <circle
-            key={x}
-            cx="50"
-            cy="128"
-            r={5 + (i % 2) * 2.5}
-            style={{ '--x': `${x * 1.5}px`, ...wait(0.22 + (i % 3) * 0.05) } as CSSProperties}
-          />
-        ))}
-      </svg>
-    );
+const FIRST_PIRATE = CARDS.findIndex((it) => it.kind === 'pirate');
+
+/** The silly move of a special card as it lands. */
+export function CardAntic({ card }: { card: Card }) {
+  const { kind } = info(card);
+  if (kind === 'pirate') return <PirateAntic who={card - FIRST_PIRATE} />;
+  if (kind === 'tigress') return <TigressAntic />;
+  if (kind === 'escape') return <EscapeAntic />;
   return null;
+}
+
+/** The card that took the trick is pleased with itself. */
+export function WinAntic({ card, delay }: { card: Card; delay: number }) {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setOn(true), delay);
+    return () => clearTimeout(timer);
+  }, [delay]);
+  if (!on) return null;
+  const it = info(card);
+  if (it.kind === 'number') return <SuitAntic suit={it.suit} />;
+  return <CoinAntic say={it.kind === 'escape' ? 'Oops!' : 'Mine!'} />;
 }

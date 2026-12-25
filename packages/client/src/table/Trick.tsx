@@ -1,14 +1,14 @@
-import { useLayoutEffect, useRef } from 'react';
-import { actsAs, cardName, info, type FinishedTrick, type Play } from '@pirate/engine';
-import { extraHold, SHOW, type RoomSnapshot } from '@pirate/server/protocol';
+import { useLayoutEffect, useRef, type CSSProperties } from 'react';
+import { capturedPirates, cardName, info, type FinishedTrick, type Play } from '@pirate/engine';
+import { trickHold, type RoomSnapshot } from '@pirate/server/protocol';
 import { calm, useSize } from '../app/device';
 import { Sheet } from '../app/ui';
 import { whyWon } from '../app/words';
 import { CardFace } from '../art/CardFace';
-import { CardEffect } from './BigMoments';
+import { CardAntic, WinAntic } from './BigMoments';
 import { fitTrick } from './layout';
 import { seatName } from './names';
-import { showIn } from './show';
+import { anticsIn } from './show';
 
 /** Where a player sits on this screen, to fly cards from and to. */
 const spotOf = (seat: number, me: number): DOMRect | undefined =>
@@ -23,8 +23,9 @@ export function Trick({ room }: { room: RoomSnapshot }) {
   const { columns, cardWidth } = fitTrick(view.order.length, size);
   const over = view.phase === 'trickEnd';
   const shown = useRef(new Set<string>());
-  const lordWins = over && view.trick.some((play) => actsAs(play) === 'lord');
-  const stampAfter = (showIn(room) === 'lord' ? SHOW.lord : 0) + 300;
+  /** First the last card has its moment, then the winner. */
+  const late = anticsIn(room);
+  const captured = over ? capturedPirates(view.trick) : [];
 
   // Fly each new card in from its player, and a finished trick out to its winner.
   useLayoutEffect(() => {
@@ -43,11 +44,10 @@ export function Trick({ room }: { room: RoomSnapshot }) {
           { transform: `translate(${a.x - b.x}px, ${a.y - b.y}px) scale(.7)` },
           { transform: 'none' },
         ],
-        { duration: 250, easing: 'ease-out' },
+        { duration: 450, easing: 'ease-out' },
       );
     }
     if (!over) return;
-    const late = (showIn(room) === 'lord' ? SHOW.lord : 0) + extraHold(view.round);
     const to = spotOf(view.tricks.at(-1)!.winner, view.me);
     if (!to) return;
     for (const card of area.querySelectorAll<HTMLElement>('[data-played]')) {
@@ -57,10 +57,15 @@ export function Trick({ room }: { room: RoomSnapshot }) {
           { transform: 'none', opacity: 1 },
           { transform: `translate(${b.x - a.x}px, ${b.y - a.y}px) scale(.35)`, opacity: 0.2 },
         ],
-        { delay: 1400 + late, duration: 300, easing: 'ease-in', fill: 'forwards' },
+        {
+          delay: late + trickHold(view.round, room.speed),
+          duration: 300,
+          easing: 'ease-in',
+          fill: 'forwards',
+        },
       );
     }
-  }, [ref, room, view, over, size]);
+  }, [ref, room, view, over, size, late]);
 
   return (
     <div className="trick" ref={ref}>
@@ -69,13 +74,24 @@ export function Trick({ room }: { room: RoomSnapshot }) {
           const play = view.trick[i];
           const best = play !== undefined && view.winning === i;
           return (
-            <li key={seat} className={`${best ? 'best' : ''} ${over && best ? 'won' : ''}`}>
+            <li
+              key={seat}
+              className={`${best ? 'best' : ''} ${over && best ? 'won' : ''}`}
+              style={
+                {
+                  '--late': `${late + 150}ms`,
+                  // A card at the edge of the screen grows inwards.
+                  '--inwards': `${columns > 1 ? ((i % columns) / (columns - 1)) * 100 : 50}%`,
+                } as CSSProperties
+              }
+            >
               <div className="slot" style={{ width: cardWidth, height: (cardWidth * 90) / 64 }}>
                 {play && (
                   <PlayedCard
                     play={play}
                     landing
-                    captured={lordWins && actsAs(play) === 'pirate' ? stampAfter : null}
+                    captured={captured.includes(play) ? late + 300 : null}
+                    wins={over && best ? late + 150 : null}
                   />
                 )}
                 {best && (
@@ -102,10 +118,13 @@ function PlayedCard({
   play,
   landing = false,
   captured = null,
+  wins = null,
 }: {
   play: Play;
   landing?: boolean;
   /** Stamped as captured after so many milliseconds. */ captured?: number | null;
+  /** Celebrates after so many milliseconds. */
+  wins?: number | null;
 }) {
   const { kind } = info(play.card);
   return (
@@ -116,7 +135,8 @@ function PlayedCard({
       aria-label={cardName(play.card) + (play.as ? ` as ${play.as}` : '')}
     >
       <CardFace card={play.card} />
-      {landing && <CardEffect kind={kind} />}
+      {landing && <CardAntic card={play.card} />}
+      {wins !== null && <WinAntic card={play.card} delay={wins} />}
       {play.as && <span className="as">{play.as === 'pirate' ? 'Pirate' : 'Escape'}</span>}
       {captured !== null && (
         <span className="captured" style={{ animationDelay: `${captured}ms` }}>

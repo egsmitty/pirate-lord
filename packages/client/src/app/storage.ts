@@ -1,5 +1,5 @@
 /** Small things the phone remembers. Private browsing can refuse storage, so nothing may depend on it. */
-export type Saved = 'token' | 'passphrase' | 'room' | 'banter' | 'hintSeen';
+export type Saved = 'token' | 'name' | 'passphrase' | 'room' | 'banter' | 'hintSeen';
 
 export function load(key: Saved): string | null {
   try {

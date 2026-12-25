@@ -109,11 +109,15 @@ export function RoundCard({
             <Button onClick={onRules}>Rules</Button>
             <Button onClick={onSheet}>Scores</Button>
             <Button kind="main" disabled={tapped ?? false} onClick={onNext}>
-              {tapped
-                ? `Waiting for ${waiting.length === 1 ? waiting[0]!.name : `${waiting.length} others`}`
-                : result.round === ROUNDS
-                  ? 'See who won'
-                  : 'Next round'}
+              {tapped ? (
+                <span className="wait-for">
+                  Waiting for {waiting.length === 1 ? waiting[0]!.name : `${waiting.length} others`}
+                </span>
+              ) : result.round === ROUNDS ? (
+                'See who won'
+              ) : (
+                'Next round'
+              )}
               <Countdown ms={room.nextInMs} />
             </Button>
           </>

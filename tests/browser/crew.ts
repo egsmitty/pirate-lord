@@ -15,8 +15,9 @@ export { expect };
 /** Quick bots and short pauses; everything else is the real thing. */
 const TIMINGS = {
   deal: 30,
-  reveal: 30,
+  reveal: 60_000,
   lord: 30,
+  flourish: 30,
   botMin: 10,
   botMax: 20,
   hold: 150,
@@ -131,6 +132,16 @@ export class Phone {
     return this;
   }
 
+  /** Turns the coins over at once, and says these bids have been seen. */
+  async startRound(): Promise<void> {
+    await this.page.locator('.reveal .yoho').waitFor({ state: 'attached' });
+    if (!(await this.button('Start round').isVisible()))
+      await this.page.locator('.reveal').tap({ position: { x: 5, y: 5 } });
+    // It comes by itself too, once the compass is still.
+    await expect(this.button('Start round')).toBeVisible();
+    await this.button('Start round').tap();
+  }
+
   async create(): Promise<string> {
     await this.button('Create game').tap();
     return (await this.page.locator('.ship-code strong').textContent())!;
@@ -167,6 +178,7 @@ export class Phone {
           Number((it as HTMLElement).dataset.card),
         ),
         show: document.querySelector('.show') !== null,
+        canStart: document.querySelector('.begin .main:not(:disabled)') !== null,
         // Nothing can be played while a big moment covers the hand.
         playable: document.querySelector('.show, .shield')
           ? []
@@ -198,7 +210,8 @@ export class Phone {
   private async step(now: Reading): Promise<'over' | 'acted' | 'waited'> {
     if (now.over) return 'over';
     try {
-      if (now.show) await this.page.locator('.show').tap({ timeout: 1000 });
+      if (now.canStart) await this.button('Start round').tap({ timeout: 1000 });
+      else if (now.show) await this.page.locator('.show').tap({ timeout: 1000 });
       else if (now.canBid) {
         await this.page.locator('.numbers button').nth(1).tap({ timeout: 1000 });
         await this.button('Lock it in').tap({ timeout: 1000 });
@@ -283,6 +296,8 @@ export async function setSail(
     crew.push(guest);
   }
   for (let i = 0; i < bots; i++) await host.addBot();
+  // At a pace for people, ten rounds outlast the patience of a test.
+  await host.page.getByRole('radio', { name: 'Quick' }).tap();
   await host.button('Set sail!').tap();
   for (const it of crew) await expect(it.page.locator('.table')).toBeVisible();
   return { crew, code };

@@ -4,7 +4,7 @@ import { AVATARS, NAME_MAX, NAME_MIN, type AvatarId } from '@pirate/server/proto
 import { app, useApp } from '../app/app';
 import { NetError } from '../app/net';
 import { load } from '../app/storage';
-import { Button, Sheet } from '../app/ui';
+import { Button, Code, Confirm, Sheet } from '../app/ui';
 import { AVATAR_NAMES } from '../art/animals';
 import { Picture } from '../art/ink';
 import { Portrait } from '../art/Portrait';
@@ -14,35 +14,65 @@ const SAILED = 'That table has already sailed. With the passphrase you can start
 
 /** Who are you? Tap your name, or join the crew. */
 export function SignIn() {
-  const { welcome, invite, inviteKey } = useApp();
+  const { welcome, invite, inviteKey, returning } = useApp();
   const crew = welcome?.crew ?? [];
-  const [joining, setJoining] = useState(false);
+  // Whoever was sent a link is most likely new. A list of other people's names would only invite
+  // them to tap one, and play as somebody else.
+  const [joining, setJoining] = useState(invite !== null);
+  /** The name somebody tapped that is in use on another phone. */
+  const [inUse, setInUse] = useState<null | { name: string; passphrase?: string | undefined }>(
+    null,
+  );
   /** Who is waiting for the family passphrase. */
   const [asking, setAsking] = useState<null | { name: string; wrong: boolean }>(null);
   const isNew = joining || crew.length === 0;
-  const signIn = async (name: string, passphrase?: string) => {
+  const signIn = async (name: string, passphrase?: string, takeOver = false) => {
     try {
-      await app.signIn(name, passphrase);
+      await app.signIn(name, passphrase, takeOver);
     } catch (error) {
       if (error instanceof NetError && error.code === 'wrongPassphrase') {
         if (inviteKey && !passphrase) app.note(SAILED);
         setAsking({ name, wrong: passphrase !== undefined });
-      } else app.note((error as Error).message);
+      } else if (error instanceof NetError && error.code === 'nameInUse')
+        setInUse({ name, passphrase });
+      else app.note((error as Error).message);
     }
   };
+  const banner = invite && (
+    <p className="banner">
+      You’re invited to table <Code code={invite} />
+    </p>
+  );
+  if (returning !== null)
+    return (
+      <main className="screen signin">
+        <Title />
+        {banner}
+        <section className="panel">
+          <h2>Who’s coming aboard?</h2>
+          <Button kind="main" onClick={() => void app.comeBack(true)}>
+            {returning ? `I’m ${returning}` : 'Me, as always'}
+          </Button>
+          <Button icon="add" onClick={() => void app.comeBack(false)}>
+            Someone new
+          </Button>
+        </section>
+      </main>
+    );
   return (
     <main className="screen signin" key={isNew ? 'new' : 'names'}>
       <Title small={isNew} />
-      {invite && <p className="banner">You’re invited to table {invite}. First, who are you?</p>}
+      {banner}
       {!isNew && (
         <section className="panel">
           <h2>Who’s playing?</h2>
           <ul className="names">
-            {crew.map(({ name, avatar }) => (
+            {crew.map(({ name, avatar, here }) => (
               <li key={name}>
                 <button type="button" onClick={() => void signIn(name)}>
                   <Portrait face={{ kind: 'animal', who: avatar }} />
                   <span>{name}</span>
+                  {here && <small>Playing now</small>}
                 </button>
               </li>
             ))}
@@ -57,8 +87,29 @@ export function SignIn() {
           passphrase={(welcome?.passphrase ?? false) && !inviteKey}
           first={AVATARS.find((it) => !crew.some(({ avatar }) => avatar === it)) ?? 'parrot'}
           onBack={crew.length ? () => setJoining(false) : undefined}
+          back={invite ? 'I’ve played before' : 'Back'}
           onKnown={(name) => void signIn(name)}
         />
+      )}
+      {inUse && (
+        <Confirm
+          title={`Are you ${inUse.name}?`}
+          yes={`I’m ${inUse.name}`}
+          onYes={() => {
+            setInUse(null);
+            void signIn(inUse.name, inUse.passphrase, true);
+          }}
+          onNo={() => {
+            setInUse(null);
+            setJoining(true);
+          }}
+          no="I’m new here"
+        >
+          <p>
+            <b>{inUse.name}</b> is playing on another phone right now. If that isn’t you, make a
+            pirate of your own.
+          </p>
+        </Confirm>
       )}
       {asking && (
         <PassphraseSheet
@@ -85,16 +136,18 @@ export function Title({ small = false }: { small?: boolean }) {
   );
 }
 
-function NewProfile({
+export function NewProfile({
   passphrase: asked,
   first,
   onBack,
+  back,
   onKnown,
 }: {
   passphrase: boolean;
   /** A picture nobody has yet. */
   first: AvatarId;
   onBack: (() => void) | undefined;
+  back: string;
   onKnown: (name: string) => void;
 }) {
   const [name, setName] = useState('');
@@ -130,7 +183,7 @@ function NewProfile({
         if (ready && !busy) void join();
       }}
     >
-      <h2>Join the crew</h2>
+      <h2>Make your pirate</h2>
       {error && (
         <p className="error" role="alert">
           {error} {known && <Button onClick={() => onKnown(name.trim())}>Yes, that’s me</Button>}
@@ -177,8 +230,8 @@ function NewProfile({
         Climb aboard
       </button>
       {onBack && (
-        <Button kind="wood" icon="back" onClick={onBack}>
-          Back
+        <Button kind="wood" icon={back === 'Back' ? 'back' : 'swap'} onClick={onBack}>
+          {back}
         </Button>
       )}
     </form>

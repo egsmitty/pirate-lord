@@ -64,24 +64,34 @@ export interface Bonus {
   readonly colored14s: number;
   /** The Jolly Roger 14. */
   readonly black14: number;
-  /** Pirates taken by the Pirate Lord. */
+  /** Pirates taken by the Pirate Lord: those played before him. */
   readonly pirates: number;
 }
 
 export const NO_BONUS: Bonus = { colored14s: 0, black14: 0, pirates: 0 };
 
+/** The Pirate Lord wins wherever he is played, but only captures the Pirates already on the table. */
+export const capturedPirates = (plays: readonly Play[]): readonly Play[] =>
+  plays
+    .slice(
+      0,
+      Math.max(
+        0,
+        plays.findIndex((play) => actsAs(play) === 'lord'),
+      ),
+    )
+    .filter((play) => actsAs(play) === 'pirate');
+
 export function bonusInTrick(plays: readonly Play[]): Bonus {
-  const lordWon = plays.some((play) => actsAs(play) === 'lord');
-  let { colored14s, black14, pirates } = NO_BONUS;
+  let { colored14s, black14 } = NO_BONUS;
   for (const play of plays) {
     const card = info(play.card);
     if (card.kind === 'number' && card.rank === TOP_RANK) {
       if (card.suit === 'jolly') black14++;
       else colored14s++;
     }
-    if (lordWon && actsAs(play) === 'pirate') pirates++;
   }
-  return { colored14s, black14, pirates };
+  return { colored14s, black14, pirates: capturedPirates(plays).length };
 }
 
 export const addBonus = (a: Bonus, b: Bonus): Bonus => ({
