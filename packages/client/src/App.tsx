@@ -5,6 +5,7 @@ import { Button } from './app/ui';
 import { Backdrop } from './art/Backdrop';
 import { HomeScreen } from './screens/Home';
 import { Lobby } from './screens/Lobby';
+import { KnockSheet } from './screens/Knocks';
 import { SignIn, Title } from './screens/SignIn';
 import { Table, type TableActions } from './table/Table';
 
@@ -23,7 +24,7 @@ const actions: TableActions = {
 };
 
 export function App() {
-  const { ready, offline, replaced, me, room, note, banter } = useApp();
+  const { ready, offline, replaced, me, room, note, banter, knocks } = useApp();
   useEffect(() => app.start(), []);
   return (
     <>
@@ -57,6 +58,7 @@ export function App() {
       ) : (
         <Lobby room={room} />
       )}
+      {me && !replaced && knocks[0] && <KnockSheet key={knocks[0].id} knock={knocks[0]} />}
       {ready && offline && !replaced && (
         <p className="reconnecting" role="status">
           Reconnecting…

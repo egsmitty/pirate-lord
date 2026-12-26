@@ -21,8 +21,17 @@ const SPECIAL = {
 /**
  * A card, drawn on 100 x 140. The top 45% says everything, because in the hand the rest is
  * often covered. `large` adds the few words of help that are too small to read in the hand.
+ * `fled` is the Tigress played as an Escape: it's her in the boat.
  */
-export function CardFace({ card, large = false }: { card: Card; large?: boolean }) {
+export function CardFace({
+  card,
+  large = false,
+  fled = false,
+}: {
+  card: Card;
+  large?: boolean;
+  fled?: boolean;
+}) {
   const it = info(card);
   return (
     <svg viewBox="0 0 100 140" className="card-face" aria-hidden>
@@ -35,7 +44,7 @@ export function CardFace({ card, large = false }: { card: Card; large?: boolean 
         {it.kind === 'number' ? (
           <NumberFace suit={it.suit} rank={it.rank} />
         ) : (
-          <SpecialFace kind={it.kind} who={card - 61} large={large} />
+          <SpecialFace kind={fled ? 'escape' : it.kind} who={card - 61} large={large} fled={fled} />
         )}
       </g>
       <rect
@@ -108,10 +117,12 @@ function SpecialFace({
   kind,
   who,
   large,
+  fled,
 }: {
   kind: keyof typeof SPECIAL;
   who: number;
   large: boolean;
+  fled: boolean;
 }) {
   const { fill, text, back } = SPECIAL[kind];
   const { name, help } = STRINGS.specials[kind];
@@ -135,7 +146,7 @@ function SpecialFace({
               : 'translate(-7 6) scale(1.14)'
         }
       >
-        {kind === 'escape' && <EscapeArt />}
+        {kind === 'escape' && <EscapeArt tigress={fled} />}
         {kind === 'pirate' && <PirateArt who={who} />}
         {kind === 'tigress' && <TigressArt />}
         {kind === 'lord' && <LordArt />}

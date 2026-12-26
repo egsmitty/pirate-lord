@@ -21,11 +21,11 @@ const SIZES = [
   '1440x800',
 ];
 const SCENES =
-  'lobby lobby8 lobbyguest bid1 bid10 bid2 reveal2 reveal4 reveal8 lord specials captured parrotwin jollywin invited leadagain yourturn ontarget landed broke chatter6 chatter8 play4 play5 play8 play6 play7 ghost tigress waiting won8 won4 scorecard scorewait revealwait scorecard8 sheet8 last rules howto menu podium leaderboard'.split(
+  'lobby lobby8 lobbyguest bid1 bid10 bid2 reveal2 reveal4 reveal8 lord specials captured parrotwin jollywin invited gate fled leadagain yourturn ontarget landed broke chatter6 chatter8 play4 play5 play8 play6 play7 ghost tigress waiting won8 won4 scorecard scorewait revealwait scorecard8 sheet8 last rules howto menu podium leaderboard'.split(
     ' ',
   );
 /** Screens outside the table, reached through the real app and a real server. */
-const PAGES = ['signin', 'new', 'home', 'join', 'addbot', 'seat', 'person'];
+const PAGES = ['signin', 'new', 'home', 'profile', 'delete', 'join', 'addbot', 'seat', 'person'];
 const scenes =
   process.argv[2] && process.argv[2] !== 'all' ? process.argv[2].split(',') : [...SCENES, ...PAGES];
 const sizes = process.argv[3] ? process.argv[3].split(',') : SIZES;
@@ -82,6 +82,11 @@ async function walk(page, name) {
   await page.locator('.names').getByText('Bartholomew IV', { exact: true }).click();
   await page.locator('.home').waitFor();
   if (name === 'home') return;
+  if (name === 'profile' || name === 'delete') {
+    await button(page, 'Customize profile').click();
+    if (name === 'delete') await button(page, 'Delete my profile').click();
+    return;
+  }
   if (name === 'join') return button(page, 'Join game').click();
   await button(page, 'Play vs bots').click();
   await page.locator('.lobby').waitFor();

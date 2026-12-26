@@ -16,6 +16,11 @@ test('three people and a bot play a whole game', async ({ phone, server }) => {
   // The leaderboard has it, and still has it after a power cut.
   const checkBoard = async () => {
     await ana!.button('Leaderboard').tap();
+    // It opens on games without bots, and this one had a bot.
+    await expect(ana!.page.getByRole('radio').first()).toHaveText('Humans only');
+    await expect(ana!.page.getByRole('radio', { name: 'Humans only' })).toBeChecked();
+    await expect(ana!.page.locator('.board')).toContainText('No finished games without bots yet');
+    await ana!.page.getByRole('radio', { name: 'All games' }).tap();
     await expect(ana!.page.locator('.board li')).toHaveCount(3);
     await expect(ana!.page.locator('.board')).toContainText('1 game');
     const board = await ana!.page.locator('.board').innerText();
@@ -205,6 +210,80 @@ test('the host leaves and stays host, and a mate can play on', async ({ phone })
   for (const { page } of crew) await expect(page.locator('.home')).toBeVisible();
 });
 
+test('a profile can be changed, and deleted', async ({ phone }) => {
+  const ana = await (await phone('Ana')).signUp();
+  const sheet = ana.page.getByRole('dialog');
+  await ana.button('Customize profile').tap();
+  await sheet.getByLabel('Your name').fill('Anna');
+  await sheet.getByRole('radio', { name: 'Penguin' }).tap();
+  await ana.button('Save').tap();
+  await expect(sheet).toBeHidden();
+  await expect(ana.page.locator('.me')).toContainText('Anna');
+  await ana.page.reload();
+  await expect(ana.page.locator('.me')).toContainText('Anna');
+  await ana.button('Customize profile').tap();
+  await ana.button('Delete my profile').tap();
+  await expect(ana.button('Delete for good')).toBeDisabled();
+  await sheet.getByRole('textbox').fill('anna');
+  await ana.button('Delete for good').tap();
+  await expect(ana.page.locator('.signin')).toBeVisible();
+  await expect(ana.page.getByText('Anna', { exact: true })).toHaveCount(0);
+});
+
+test('the captain signs a lost phone out and removes somebody', async ({ phone, server }) => {
+  await server.kill();
+  await server.start({ FAMILY_PASSPHRASE: 'Kraken Soup', CAPTAIN: 'Ana' });
+  const ana = await phone('Ana');
+  await ana.unlock('Kraken Soup');
+  await ana.signUp();
+  await expect(ana.page.locator('.me')).toContainText('Captain');
+  const ben = await phone('Ben');
+  await ben.unlock('Kraken Soup');
+  await ben.signUp();
+  await expect(ben.page.locator('.me')).not.toContainText('Captain');
+  await ana.page.reload();
+  await ana.button('Customize profile').tap();
+  await expect(ana.button('Delete my profile')).toBeHidden();
+  await ana.button('Manage the crew').tap();
+  await ana.button('Sign Ben out').tap();
+  await ana.page.getByRole('dialog').getByRole('button', { name: 'Sign out' }).tap();
+  await expect(ben.page.getByText('You were signed out by the captain.')).toBeVisible();
+  await expect(ben.page.getByLabel('Family passphrase')).toBeVisible();
+  await ana.button('Remove Ben').tap();
+  await ana.page.getByRole('dialog').getByRole('button', { name: 'Remove' }).tap();
+  await expect(ana.page.getByText('Nobody but you so far.')).toBeVisible();
+});
+
+test('a friend plays as a guest and is on no list afterwards', async ({ phone }) => {
+  const ana = await (await phone('Ana')).signUp();
+  const code = await ana.create();
+  const sam = await phone('Sam');
+  await sam.button('Play as a guest').tap();
+  await expect(sam.page.getByRole('checkbox')).toBeChecked();
+  await sam.signUp();
+  await expect(sam.page.locator('.me')).toContainText('Guest');
+  await expect(sam.button('Leaderboard')).toBeHidden();
+  await sam.join(code);
+  await expect(ana.page.locator('.ship')).toContainText('Sam');
+  const other = await phone('Ben');
+  await expect(other.page.locator('.names li')).toHaveText([/Ana/]);
+});
+
+test('the host leaves the lobby and everyone goes home', async ({ phone }) => {
+  const ana = await (await phone('Ana')).signUp();
+  const code = await ana.create();
+  const ben = await (await phone('Ben')).signUp();
+  await ben.join(code);
+  await expect(ana.page.locator('.ship li')).toHaveCount(2);
+  await ana.button('Leave').tap();
+  await ana.button('Stay').tap();
+  await expect(ben.page.locator('.lobby')).toBeVisible();
+  await ana.button('Leave').tap();
+  await ana.page.getByRole('dialog').getByRole('button', { name: 'Leave' }).tap();
+  await expect(ben.page.getByText('The host left, so the table is closed.')).toBeVisible();
+  for (const { page } of [ana, ben]) await expect(page.locator('.home')).toBeVisible();
+});
+
 test('on an iPad the game fills the screen', async ({ phone }) => {
   const ana = await phone('Ana');
   await ana.page.setViewportSize({ width: 820, height: 1106 });
@@ -298,27 +377,44 @@ test('the host sets the speed for everyone', async ({ phone }) => {
   await expect(ana.page.getByRole('radio', { name: 'Quick' })).toBeChecked();
 });
 
-test('online, a phone types the family passphrase once', async ({ phone, server }) => {
+test('online, a phone stays signed in but never keeps the passphrase', async ({
+  phone,
+  server,
+}) => {
   await server.kill();
   await server.start({ FAMILY_PASSPHRASE: 'Kraken Soup' });
   const ana = await phone('Ana');
-  await ana.page.getByLabel('Family passphrase').fill('kraken soup');
+  await ana.unlock('kraken soup');
   await ana.signUp();
   await ana.button('Not you?').tap();
-  // Her own phone remembers it.
+  // Whoever picks up this phone next finds neither names nor passphrase.
+  await expect(ana.page.getByLabel('Family passphrase')).toHaveValue('');
+  await expect(ana.page.getByText('Ana', { exact: true })).toHaveCount(0);
+  const kept = await ana.page.evaluate(() => JSON.stringify(localStorage));
+  expect(kept.toLowerCase()).not.toContain('kraken');
+  await ana.page.reload();
+  await expect(ana.page.getByLabel('Family passphrase')).toHaveValue('');
+  await ana.unlock('kraken soup');
   await ana.signIn();
   const other = await phone('Ana');
-  const name = other.page.locator('.names').getByText('Ana', { exact: true });
-  await name.tap();
-  // Her own phone is still on, so first it wants to know who this is.
-  const answer = async (phrase: string) => {
-    await other.page.getByRole('textbox', { name: 'Passphrase' }).fill(phrase);
-    await other.button('Go on').tap();
-  };
-  await answer('rum');
+  await expect(other.page.getByLabel('Family passphrase')).toBeVisible();
+  await expect(other.page.getByText('Ana', { exact: true })).toHaveCount(0);
+  await other.unlock('rum');
   await expect(other.page.getByText('That wasn’t it')).toBeVisible();
-  await answer('Kraken Soup');
-  await other.button('I’m Ana').tap();
+  await expect(other.page.getByText('Ana', { exact: true })).toHaveCount(0);
+  await other.unlock('Kraken Soup');
+  await other.page.locator('.names').getByText('Ana', { exact: true }).tap();
+  // Her own phone has a say in that, also if the new one starts over meanwhile.
+  await expect(other.page.getByText('Is it really you, Ana?')).toBeVisible();
+  await expect(ana.page.getByText('Is that you?')).toBeVisible();
+  await other.page.reload();
+  await expect(other.page.getByText('Is it really you, Ana?')).toBeVisible();
+  await ana.button(/^No$/).tap();
+  await expect(other.page.locator('.signin')).toBeVisible();
+  await expect(other.page.getByText('Is it really you, Ana?')).toBeHidden();
+  await other.unlock('Kraken Soup');
+  await other.page.locator('.names').getByText('Ana', { exact: true }).tap();
+  await ana.button('Yes, that’s me').tap();
   await expect(other.page.locator('.home')).toBeVisible();
   await other.page.reload();
   await expect(other.page.locator('.home')).toBeVisible();
@@ -331,7 +427,7 @@ test('online, whoever scans the code at the table needs no passphrase', async ({
   await server.kill();
   await server.start({ FAMILY_PASSPHRASE: 'Kraken Soup' });
   const ana = await phone('Ana');
-  await ana.page.getByLabel('Family passphrase').fill('kraken soup');
+  await ana.unlock('kraken soup');
   await ana.signUp();
   const code = await ana.create();
   const link = (await ana.page.locator('.qr').getAttribute('data-link'))!;
@@ -339,6 +435,10 @@ test('online, whoever scans the code at the table needs no passphrase', async ({
   const ben = await phone('Ben', new URL(link).pathname);
   await expect(ben.page.getByLabel('Your name')).toBeVisible();
   await expect(ben.page.getByLabel('Family passphrase')).toBeHidden();
+  // Who else plays here is not for a guest to see.
+  await ben.button('I’ve played before').tap();
+  await expect(ben.page.getByLabel('Family passphrase')).toBeVisible();
+  await expect(ben.page.getByText('Ana', { exact: true })).toHaveCount(0);
   await ben.signUp();
   await expect(ana.page.locator('.ship li')).toHaveCount(2);
   // An old code is worth nothing: it asks after all.

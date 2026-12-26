@@ -1,7 +1,8 @@
 import { COLORS, Drawn, Flat, tones } from './ink';
+import { TigressArt } from './people';
 
-/** The Escape: a little rowboat slipping away by lantern light. 100 x 100. */
-export function EscapeArt() {
+/** The Escape: a little rowboat slipping away by lantern light, or the Tigress in it. 100 x 100. */
+export function EscapeArt({ tigress = false }: { tigress?: boolean }) {
   const night = tones('#1d4f63');
   const wood = tones('#8a5a30');
   const coat = tones('#44506b');
@@ -33,16 +34,29 @@ export function EscapeArt() {
         fill={tones('#d9682c').base}
         strokeWidth="1.2"
       />
-      <path d="M30 74C28 60 32 50 41 49S55 58 55 74Z" fill={coat.base} />
-      <Flat>
-        <path d="M46 51C52 55 53.5 63 53.8 73H47C49 65 49 57 46 51Z" fill={coat.light} />
-      </Flat>
-      <circle cx="42" cy="43" r="8.5" fill={tones('#eab08a').base} />
-      <path
-        d="M32 43C30 32 38 30 44 31 51 32 52 37 51 39 44 37 38 39 32 43Z"
-        fill={tones(COLORS.coral).base}
-      />
-      <path d="M45.5 42V44M43 48Q46 48.5 48 47" strokeWidth="1.9" />
+      {tigress ? (
+        <g clipPath="url(#above-deck)">
+          <clipPath id="above-deck">
+            <path d="M-20-20H120V74H-20Z" />
+          </clipPath>
+          <g transform="translate(7 13) scale(.64)">
+            <TigressArt />
+          </g>
+        </g>
+      ) : (
+        <>
+          <path d="M30 74C28 60 32 50 41 49S55 58 55 74Z" fill={coat.base} />
+          <Flat>
+            <path d="M46 51C52 55 53.5 63 53.8 73H47C49 65 49 57 46 51Z" fill={coat.light} />
+          </Flat>
+          <circle cx="42" cy="43" r="8.5" fill={tones('#eab08a').base} />
+          <path
+            d="M32 43C30 32 38 30 44 31 51 32 52 37 51 39 44 37 38 39 32 43Z"
+            fill={tones(COLORS.coral).base}
+          />
+          <path d="M45.5 42V44M43 48Q46 48.5 48 47" strokeWidth="1.9" />
+        </>
+      )}
       <path d="M12 70C30 75 70 75 90 68 88 82 80 90 68 90H34C22 90 14 82 12 70Z" fill={wood.base} />
       <Flat>
         <path

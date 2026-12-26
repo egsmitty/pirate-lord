@@ -133,17 +133,25 @@ function PlayedCard({
   wins?: number | null;
 }) {
   const { kind } = info(play.card);
+  /** The Tigress as an Escape: she turns into one, and stays it. */
+  const fled = play.as === 'escape';
   return (
     <div
-      className={`played ${landing ? `lands-${kind}` : ''}`}
+      className={`played ${landing ? `lands-${fled ? 'fled' : kind}` : ''}`}
       data-played={play.card}
       role="img"
       aria-label={cardName(play.card) + (play.as ? ` as ${play.as}` : '')}
     >
-      <CardFace card={play.card} />
-      {landing && <CardAntic card={play.card} />}
-      {wins !== null && <WinAntic card={play.card} delay={wins} />}
-      {play.as && <span className="as">{play.as === 'pirate' ? 'Pirate' : 'Escape'}</span>}
+      <CardFace card={play.card} fled={fled} />
+      {landing && fled && (
+        <div className="was">
+          <CardFace card={play.card} />
+        </div>
+      )}
+      {landing && <CardAntic card={play.card} fled={fled} />}
+      {wins !== null && <WinAntic card={play.card} fled={fled} delay={wins} />}
+      {/* Whichever half the picture doesn't tell. */}
+      {play.as && <span className="as">{fled ? 'Tigress' : 'Pirate'}</span>}
       {captured !== null && (
         <span className="captured" style={{ animationDelay: `${captured}ms` }}>
           Captured!

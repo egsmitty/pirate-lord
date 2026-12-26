@@ -24,5 +24,7 @@ export const TIMINGS = {
   nextRound: 30_000,
   /** Away this long, a seat may be handed to a First Mate. */
   handOver: 60_000,
+  /** A lobby where nobody has done anything for this long is closed. */
+  idleLobby: 15 * 60_000,
 };
 export type Timings = Record<keyof typeof TIMINGS, number>;

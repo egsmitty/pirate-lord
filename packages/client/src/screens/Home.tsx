@@ -2,19 +2,23 @@ import { useEffect, useState } from 'react';
 import { ROUNDS } from '@pirate/engine';
 import { app, useApp } from '../app/app';
 import { canInstall, install, isApple, isInstalled } from '../app/device';
-import { Button, Code, Sheet } from '../app/ui';
+import { Button, Code, Confirm, Sheet } from '../app/ui';
 import { Portrait } from '../art/Portrait';
 import { HowTo } from './HowTo';
 import { LeaderboardScreen } from './Leaderboard';
+import { ProfileSheet } from './ProfileSheet';
 import { Title } from './SignIn';
 
-type Open = null | 'join' | 'howto' | 'leaderboard' | 'install';
+type Open = null | 'join' | 'howto' | 'leaderboard' | 'install' | 'profile';
 
 /** Home: carry on, start something, or look something up. */
 export function HomeScreen() {
   const { me, welcome, invite } = useApp();
   const [open, setOpen] = useState<Open>(null);
   useEffect(() => void app.refreshHome(), []);
+
+  const captain = !!me && !me.guest && welcome?.captain === me.name;
+  const [leaving, setLeaving] = useState(false);
 
   const create = async (vsBots: boolean) => {
     try {
@@ -66,9 +70,11 @@ export function HomeScreen() {
           Play vs bots
         </Button>
         <div className="pair">
-          <Button icon="trophy" onClick={() => setOpen('leaderboard')}>
-            Leaderboard
-          </Button>
+          {!me?.guest && (
+            <Button icon="trophy" onClick={() => setOpen('leaderboard')}>
+              Leaderboard
+            </Button>
+          )}
           <Button icon="book" onClick={() => setOpen('howto')}>
             How to play
           </Button>
@@ -78,10 +84,23 @@ export function HomeScreen() {
         {me && (
           <>
             <Portrait face={{ kind: 'animal', who: me.avatar }} />
-            <span>{me.name}</span>
-            <Button kind="wood" icon="swap" onClick={() => void app.signOut()}>
-              Not you?
-            </Button>
+            <span>
+              {me.name}
+              {me.guest && <small>Guest</small>}
+              {captain && <small>Captain</small>}
+            </span>
+            <div>
+              <Button kind="wood" icon="edit" onClick={() => setOpen('profile')}>
+                Customize profile
+              </Button>
+              <Button
+                kind="wood"
+                icon="swap"
+                onClick={() => (captain ? setLeaving(true) : void app.signOut())}
+              >
+                Not you?
+              </Button>
+            </div>
           </>
         )}
         {!isInstalled() && (isApple() || canInstall()) && (
@@ -94,6 +113,23 @@ export function HomeScreen() {
           </Button>
         )}
       </footer>
+      {open === 'profile' && me && (
+        <ProfileSheet me={me} captain={captain} onClose={() => setOpen(null)} />
+      )}
+      {leaving && (
+        <Confirm
+          title="Leave the captain’s post?"
+          yes="Sign out"
+          no="Stay"
+          onYes={() => void app.signOut()}
+          onNo={() => setLeaving(false)}
+        >
+          <p>
+            If this is your only signed-in phone, the next person who taps your name with the
+            passphrase becomes captain.
+          </p>
+        </Confirm>
+      )}
       {open === 'howto' && <HowTo onClose={() => setOpen(null)} />}
       {open === 'join' && (
         <JoinSheet first={invite ?? ''} onJoin={join} onClose={() => setOpen(null)} />

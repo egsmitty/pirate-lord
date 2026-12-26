@@ -3,7 +3,6 @@ import { STRINGS } from '@pirate/engine';
 import { AVATARS, NAME_MAX, NAME_MIN, type AvatarId } from '@pirate/server/protocol';
 import { app, useApp } from '../app/app';
 import { NetError } from '../app/net';
-import { load } from '../app/storage';
 import { Button, Code, Confirm, Sheet } from '../app/ui';
 import { AVATAR_NAMES } from '../art/animals';
 import { Picture } from '../art/ink';
@@ -14,18 +13,21 @@ const SAILED = 'That table has already sailed. With the passphrase you can start
 
 /** Who are you? Tap your name, or join the crew. */
 export function SignIn() {
-  const { welcome, invite, inviteKey, returning } = useApp();
+  const { welcome, invite, inviteKey, returning, outside } = useApp();
   const crew = welcome?.crew ?? [];
   // Whoever was sent a link is most likely new. A list of other people's names would only invite
   // them to tap one, and play as somebody else.
   const [joining, setJoining] = useState(invite !== null);
+  const [guest, setGuest] = useState(false);
   /** The name somebody tapped that is in use on another phone. */
   const [inUse, setInUse] = useState<null | { name: string; passphrase?: string | undefined }>(
     null,
   );
   /** Who is waiting for the family passphrase. */
   const [asking, setAsking] = useState<null | { name: string; wrong: boolean }>(null);
-  const isNew = joining || crew.length === 0;
+  // The names are for the family only. An invitation is enough to make a pirate, not to see them.
+  const gate = (welcome?.locked ?? false) && !(joining && inviteKey);
+  const isNew = !gate && (joining || crew.length === 0);
   const signIn = async (name: string, passphrase?: string, takeOver = false) => {
     try {
       await app.signIn(name, passphrase, takeOver);
@@ -59,6 +61,28 @@ export function SignIn() {
         </section>
       </main>
     );
+  if (outside)
+    return (
+      <main className="screen signin" key="outside">
+        <Title />
+        <section className="panel" role="status">
+          <h2>Is it really you, {outside.name}?</h2>
+          <p>{outside.how}</p>
+          <p>This page goes on by itself. You can also come back to it later.</p>
+          <Button kind="wood" icon="back" onClick={() => app.stopKnocking()}>
+            Back
+          </Button>
+        </section>
+      </main>
+    );
+  if (gate)
+    return (
+      <main className="screen signin" key="gate">
+        <Title />
+        {banner}
+        <Gate onBack={inviteKey ? () => setJoining(true) : undefined} />
+      </main>
+    );
   return (
     <main className="screen signin" key={isNew ? 'new' : 'names'}>
       <Title small={isNew} />
@@ -77,16 +101,36 @@ export function SignIn() {
               </li>
             ))}
           </ul>
-          <Button kind="main" onClick={() => setJoining(true)}>
+          <Button
+            kind="main"
+            onClick={() => {
+              setGuest(false);
+              setJoining(true);
+            }}
+          >
             I’m new here
+          </Button>
+          <Button
+            onClick={() => {
+              setGuest(true);
+              setJoining(true);
+            }}
+          >
+            Play as a guest
           </Button>
         </section>
       )}
       {isNew && (
         <NewProfile
-          passphrase={(welcome?.passphrase ?? false) && !inviteKey}
-          first={AVATARS.find((it) => !crew.some(({ avatar }) => avatar === it)) ?? 'parrot'}
-          onBack={crew.length ? () => setJoining(false) : undefined}
+          visiting={guest}
+          first={
+            // Without the names there is no telling which are taken.
+            (welcome?.locked
+              ? null
+              : AVATARS.find((it) => crew.every((one) => one.avatar !== it))) ??
+            AVATARS[Math.floor(Math.random() * AVATARS.length)]!
+          }
+          onBack={crew.length || welcome?.locked ? () => setJoining(false) : undefined}
           back={invite ? 'I’ve played before' : 'Back'}
           onKnown={(name) => void signIn(name)}
         />
@@ -136,14 +180,88 @@ export function Title({ small = false }: { small?: boolean }) {
   );
 }
 
+/** Online, before any name is shown. */
+export function Gate({ onBack }: { onBack: (() => void) | undefined }) {
+  const [phrase, setPhrase] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const open = async () => {
+    setBusy(true);
+    try {
+      await app.unlock(phrase);
+    } catch (problem) {
+      const wrong = problem instanceof NetError && problem.code === 'wrongPassphrase';
+      setError(wrong ? 'That wasn’t it. Try again.' : (problem as Error).message);
+    }
+    setBusy(false);
+  };
+  return (
+    <form
+      className="panel"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (phrase.trim() && !busy) void open();
+      }}
+    >
+      <h2>Family only!</h2>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <label className="field">
+        Family passphrase
+        <input
+          value={phrase}
+          autoComplete="off"
+          autoCapitalize="none"
+          enterKeyHint="go"
+          onChange={(event) => setPhrase(event.target.value)}
+        />
+      </label>
+      <p>After that, this phone stays signed in.</p>
+      <button type="submit" className="button main" disabled={!phrase.trim() || busy}>
+        Go on
+      </button>
+      {onBack && <Button onClick={onBack}>I’m new here</Button>}
+    </form>
+  );
+}
+
+export function AvatarPicker({
+  avatar,
+  onPick,
+}: {
+  avatar: AvatarId;
+  onPick: (who: AvatarId) => void;
+}) {
+  return (
+    <fieldset className="avatars">
+      <legend>Your picture</legend>
+      {AVATARS.map((who) => (
+        <label key={who} className={who === avatar ? 'chosen' : ''}>
+          <input
+            type="radio"
+            name="avatar"
+            checked={who === avatar}
+            onChange={() => onPick(who)}
+            aria-label={AVATAR_NAMES[who]}
+          />
+          <Portrait face={{ kind: 'animal', who }} />
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 export function NewProfile({
-  passphrase: asked,
+  visiting = false,
   first,
   onBack,
   back,
   onKnown,
 }: {
-  passphrase: boolean;
+  visiting?: boolean;
   /** A picture nobody has yet. */
   first: AvatarId;
   onBack: (() => void) | undefined;
@@ -152,24 +270,24 @@ export function NewProfile({
 }) {
   const [name, setName] = useState('');
   const [avatar, setAvatar] = useState<AvatarId>(first);
-  const [phrase, setPhrase] = useState(load('passphrase') ?? '');
+  const [guest, setGuest] = useState(visiting);
+  const [phrase, setPhrase] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [known, setKnown] = useState(false);
   /** The invitation no longer counts: the game has started, or the table is gone. */
-  const [expired, setExpired] = useState(false);
-  const passphrase = asked || expired;
+  const [passphrase, setPassphrase] = useState(false);
   const length = [...name.trim()].length;
   const ready = length >= NAME_MIN && length <= NAME_MAX && (!passphrase || phrase.trim() !== '');
 
   const join = async () => {
     setBusy(true);
     try {
-      await app.signUp(name, avatar, passphrase ? phrase : '');
+      await app.signUp(name, avatar, guest, passphrase ? phrase : '');
     } catch (problem) {
       const refused = problem instanceof NetError && problem.code === 'wrongPassphrase';
       setError(refused && !passphrase ? SAILED : (problem as Error).message);
-      if (refused) setExpired(true);
+      if (refused) setPassphrase(true);
       setKnown(problem instanceof NetError && problem.code === 'nameTaken');
     }
     setBusy(false);
@@ -211,21 +329,17 @@ export function NewProfile({
           />
         </label>
       )}
-      <fieldset className="avatars">
-        <legend>Your picture</legend>
-        {AVATARS.map((who) => (
-          <label key={who} className={who === avatar ? 'chosen' : ''}>
-            <input
-              type="radio"
-              name="avatar"
-              checked={who === avatar}
-              onChange={() => setAvatar(who)}
-              aria-label={AVATAR_NAMES[who]}
-            />
-            <Portrait face={{ kind: 'animal', who }} />
-          </label>
-        ))}
-      </fieldset>
+      <AvatarPicker avatar={avatar} onPick={setAvatar} />
+      <label className="visiting">
+        <input
+          type="checkbox"
+          checked={guest}
+          onChange={(event) => setGuest(event.target.checked)}
+        />
+        <span>
+          <b>Just a guest</b> – not on the leaderboard
+        </span>
+      </label>
       <button type="submit" className="button main" disabled={!ready || busy}>
         Climb aboard
       </button>
@@ -257,7 +371,7 @@ function PassphraseSheet({
         }}
       >
         <p className={wrong ? 'error' : ''}>
-          {wrong ? 'That wasn’t it. Try again.' : 'Needed once on this phone.'}
+          {wrong ? 'That wasn’t it. Try again.' : 'After that, this phone stays signed in.'}
         </p>
         <label className="field">
           Passphrase

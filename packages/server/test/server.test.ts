@@ -108,11 +108,65 @@ describe('signing in', () => {
       code: 'wrongPassphrase',
     });
     await expect(elsewhere.ask('createRoom', { vsBots: false })).rejects.toBeTruthy();
-    await elsewhere.ask('signIn', { name: 'Ana', passphrase: ' Kraken soup', takeOver: true });
+    // Knowing it is not enough to be Ana while her own phone is signed in.
+    await expect(
+      elsewhere.ask('signIn', { name: 'Ana', passphrase: ' Kraken soup', takeOver: true }),
+    ).rejects.toMatchObject({ code: 'askOwner' });
+    await elsewhere.ask('signUp', { name: 'Ben', avatar: 'dog', passphrase: ' Kraken soup' });
     await elsewhere.ask('createRoom', { vsBots: false });
     // A phone that is signed in is never asked again.
     const back = await Phone.open(server.port, token);
     await back.ask('createRoom', { vsBots: false });
+  });
+
+  it('online, no name is told before the passphrase, not even to an invited guest', async () => {
+    await shutDown();
+    await launch({ passphrase: 'Kraken Soup' });
+    const ana = await Phone.open(server.port);
+    await ana.ask('signUp', { name: 'Ana', avatar: 'shark', passphrase: 'Kraken Soup' });
+    await ana.ask('createRoom', { vsBots: true });
+    const stranger = await Phone.open(server.port);
+    const hello = await stranger.ask('hello', { protocol: PROTOCOL });
+    expect(hello).toMatchObject({ crew: [], locked: true });
+    expect(await stranger.ask('home', {})).toEqual({
+      crew: [],
+      locked: true,
+      captain: null,
+      games: [],
+    });
+    await expect(stranger.ask('leaderboard', { humansOnly: false })).rejects.toMatchObject({
+      code: 'signedOut',
+    });
+    await expect(stranger.ask('unlock', { passphrase: 'rum' })).rejects.toMatchObject({
+      code: 'wrongPassphrase',
+    });
+    expect(JSON.stringify(stranger.messages)).not.toContain('Ana');
+    const names = [{ name: 'Ana', avatar: 'shark', here: true }];
+    expect(await stranger.ask('unlock', { passphrase: ' kraken soup' })).toEqual({
+      crew: names,
+      locked: false,
+      captain: null,
+      games: [],
+    });
+    expect((await stranger.ask('home', {})).crew).toEqual(names);
+    // A guest who came with a link and signs out again is a stranger once more.
+    const guest = await Phone.open(server.port);
+    await guest.ask('signUp', { name: 'Ben', avatar: 'dog', invite: ana.room!.invite! });
+    await guest.ask('signOut', {});
+    expect(await guest.ask('home', {})).toMatchObject({ crew: [], locked: true });
+  });
+
+  it('online, guessing at the list of names is limited too', async () => {
+    await shutDown();
+    await launch({ passphrase: 'Kraken Soup' });
+    const thief = await Phone.open(server.port);
+    for (let i = 0; i < 5; i++)
+      await expect(thief.ask('unlock', { passphrase: 'rum' })).rejects.toMatchObject({
+        code: 'wrongPassphrase',
+      });
+    await expect(thief.ask('unlock', { passphrase: 'Kraken Soup' })).rejects.toMatchObject({
+      code: 'tooManyTries',
+    });
   });
 
   it('online, the code of a lobby stands in for the passphrase, until the ship sails', async () => {
@@ -449,10 +503,68 @@ describe('phones that come and go', () => {
     await new Promise((resolve) => setTimeout(resolve, 3 * FAST.handOver));
     expect(ben.room!.host).toBe(0);
     await expect(ben.ask('start', {})).rejects.toMatchObject({ code: 'notAllowed' });
-    // Giving up the seat in the lobby is another matter.
+  });
+
+  it('when the host leaves the lobby everyone goes home, also those with a locked phone', async () => {
+    const ana = await Phone.join(server.port, 'Ana');
+    await ana.ask('createRoom', { vsBots: true });
+    const { code } = ana.room!;
+    const [ben, cleo, dov] = await Promise.all(
+      ['Ben', 'Cleo', 'Dov'].map((name) => Phone.join(server.port, name)),
+    );
+    for (const guest of [ben!, cleo!, dov!]) await guest.ask('joinRoom', { code });
+    await dov!.ask('leaveRoom', {});
+    await ana.until((room) => room!.seats.length === 6);
+    await cleo!.ask('presence', { here: false });
     await ana.ask('leaveRoom', {});
-    await ben.until((room) => room?.host === 0 && room.seats.length === 1);
-    expect(ben.room!.seats[0]!.name).toBe('Ben');
+    for (const guest of [ben!, cleo!]) {
+      await guest.until((room) => room === null);
+      expect(guest.messages.at(-1)).toEqual({ type: 'closed', reason: 'hostLeft' });
+    }
+    // Whoever left by themselves needs no telling, and nor does the host.
+    for (const gone of [ana, dov!])
+      expect(gone.messages.some((message) => message.type === 'closed')).toBe(false);
+    expect(store.rooms()).toEqual([]);
+    await expect(ben!.ask('joinRoom', { code, back: true })).rejects.toMatchObject({
+      message: 'That table has closed.',
+    });
+  });
+
+  it('a host who opens another table closes the first', async () => {
+    const ana = await Phone.join(server.port, 'Ana');
+    const ben = await Phone.join(server.port, 'Ben');
+    await ana.ask('createRoom', { vsBots: false });
+    await ben.ask('joinRoom', { code: ana.room!.code });
+    await ana.ask('createRoom', { vsBots: false });
+    await ben.until((room) => room === null);
+    expect(ben.messages.at(-1)).toEqual({ type: 'closed', reason: 'hostLeft' });
+    expect(server.hub.rooms.size).toBe(1);
+  });
+
+  it('a lobby where nothing happens for 15 minutes is closed, but not a game', async () => {
+    const MINUTE = 60_000;
+    const [dov] = await table(1, 1);
+    const ana = await Phone.join(server.port, 'Ana B');
+    const ben = await Phone.join(server.port, 'Ben');
+    await ana.ask('createRoom', { vsBots: false });
+    await ben.ask('joinRoom', { code: ana.room!.code });
+    server.hub.clearOldRooms(Date.now() + 14 * MINUTE);
+    await ben.ask('ping', {});
+    expect(ben.room).not.toBeNull();
+    // Anything that happens starts the clock again.
+    const { record } = server.hub.rooms.get(ana.room!.code)!;
+    record.updated -= 14 * MINUTE;
+    await ana.ask('setSpeed', { speed: 'calm' });
+    server.hub.clearOldRooms(Date.now() + 14 * MINUTE);
+    expect(server.hub.rooms.size).toBe(2);
+    server.hub.clearOldRooms(Date.now() + 16 * MINUTE);
+    for (const phone of [ana, ben]) {
+      await phone.until((room) => room === null);
+      expect(phone.messages.at(-1)).toEqual({ type: 'closed', reason: 'idle' });
+    }
+    await dov!.ask('ping', {});
+    expect(dov!.room).not.toBeNull();
+    expect(server.hub.rooms.size).toBe(1);
   });
 
   it('with nobody there, nothing advances', async () => {
@@ -552,11 +664,14 @@ describe('phones that come and go', () => {
   });
 
   it('ending early records nothing', async () => {
-    const [ana, ben] = await table(2);
+    const [ana, ben, cleo] = await table(3);
     await expect(ben!.ask('endGame', {})).rejects.toMatchObject({ code: 'notAllowed' });
+    await cleo!.ask('presence', { here: false });
     await ana!.ask('endGame', {});
     await ben!.until((room) => room === null);
-    expect(ben!.messages.at(-1)).toEqual({ type: 'closed', reason: 'ended' });
+    await cleo!.until((room) => room === null);
+    for (const phone of [ben!, cleo!])
+      expect(phone.messages.at(-1)).toEqual({ type: 'closed', reason: 'ended' });
     expect(store.finished()).toEqual([]);
     expect(store.rooms()).toEqual([]);
   });
@@ -598,6 +713,305 @@ describe('phones that come and go', () => {
     server.hub.clearOldRooms(Date.now() + 8 * DAY);
     expect(server.hub.rooms.size).toBe(0);
     expect(store.finished()).toEqual([]);
+  });
+});
+
+describe('online, a phone is the key to its name', () => {
+  const passphrase = 'Kraken Soup';
+  const ticket = (n: number) => `ticket-of-a-new-phone-${n}`;
+  const knocks = (phone: Phone) => {
+    const last = phone.messages.filter((it) => it.type === 'knocks').at(-1);
+    return last?.type === 'knocks' ? last.knocks : [];
+  };
+  const join = async (name: string) => {
+    const phone = await Phone.open(server.port);
+    phone.token = (await phone.ask('signUp', { name, avatar: 'cat', passphrase })).token;
+    return phone;
+  };
+  const signIn = (phone: Phone, name: string, n: number) =>
+    phone.ask('signIn', { name, passphrase, ticket: ticket(n) });
+  beforeEach(async () => {
+    await shutDown();
+    await launch({ passphrase, captain: 'Cap' });
+  });
+
+  it('the owner lets a new phone in with one tap', async () => {
+    const ana = await join('Ana');
+    const ben = await join('Ben');
+    const other = await Phone.open(server.port);
+    await expect(signIn(other, 'Ana', 1)).rejects.toMatchObject({ code: 'askOwner' });
+    await ana.until(() => knocks(ana).length === 1);
+    expect(knocks(ana)[0]).toMatchObject({ name: 'Ana', mine: true });
+    // The secret of the waiting phone stays its own, and Ben has no say in this.
+    expect(JSON.stringify(ana.messages)).not.toContain(ticket(1));
+    expect(knocks(ben)).toEqual([]);
+    const { id } = knocks(ana)[0]!;
+    await expect(ben.ask('answerKnock', { knock: id, yes: true })).rejects.toMatchObject({
+      code: 'notAllowed',
+    });
+    await expect(signIn(other, 'Ana', 1)).rejects.toMatchObject({ code: 'askOwner' });
+    await ana.ask('answerKnock', { knock: id, yes: true });
+    await other.until(() => other.messages.some((it) => it.type === 'knockAnswered'));
+    expect(knocks(ana)).toEqual([]);
+    expect((await signIn(other, 'Ana', 1)).me.name).toBe('Ana');
+    // A ticket opens the door once.
+    const thief = await Phone.open(server.port);
+    await expect(signIn(thief, 'Ana', 1)).rejects.toMatchObject({ code: 'askOwner' });
+  });
+
+  it('no means no, and asking again and again is limited', async () => {
+    const ana = await join('Ana');
+    const thief = await Phone.open(server.port);
+    for (let n = 1; n <= 5; n++) {
+      await expect(signIn(thief, 'Ana', n)).rejects.toMatchObject({ code: 'askOwner' });
+      await ana.until(() => knocks(ana).length === 1);
+      await ana.ask('answerKnock', { knock: knocks(ana)[0]!.id, yes: false });
+      await expect(signIn(thief, 'Ana', n)).rejects.toMatchObject({ code: 'turnedAway' });
+    }
+    await expect(signIn(thief, 'Ana', 6)).rejects.toMatchObject({ code: 'tooManyTries' });
+    expect(knocks(ana)).toEqual([]);
+  });
+
+  it('the owner may open the game later, and the new phone may drop its line meanwhile', async () => {
+    const ana = await join('Ana');
+    ana.drop();
+    const app = await Phone.open(server.port);
+    await expect(signIn(app, 'Ana', 1)).rejects.toMatchObject({ code: 'askOwner' });
+    app.drop();
+    const safari = await Phone.open(server.port, ana.token);
+    await safari.until(() => knocks(safari).length === 1);
+    await safari.ask('answerKnock', { knock: knocks(safari)[0]!.id, yes: true });
+    // Started afresh, it has its ticket but no longer the passphrase.
+    const again = await Phone.open(server.port);
+    const { me } = await again.ask('signIn', { name: 'Ana', ticket: ticket(1) });
+    expect(me.name).toBe('Ana');
+    const stranger = await Phone.open(server.port);
+    await expect(stranger.ask('signIn', { name: 'Ana', ticket: ticket(2) })).rejects.toMatchObject({
+      code: 'wrongPassphrase',
+    });
+  });
+
+  it('somebody who changes their mind takes the question away', async () => {
+    const ana = await join('Ana');
+    const other = await Phone.open(server.port);
+    await expect(signIn(other, 'Ana', 1)).rejects.toBeTruthy();
+    await ana.until(() => knocks(ana).length === 1);
+    await other.ask('stopKnocking', { ticket: ticket(1) });
+    await ana.until(() => knocks(ana).length === 0);
+  });
+
+  it('a name nobody is signed in to, or not for a month, only takes the passphrase', async () => {
+    const ana = await join('Ana');
+    await ana.ask('signOut', {});
+    expect((await signIn(ana, 'Ana', 1)).me.name).toBe('Ana');
+    const now = Date.now;
+    Date.now = () => now() + 31 * 24 * 60 * 60 * 1000;
+    try {
+      const other = await Phone.open(server.port);
+      const ask = { name: 'Ana', passphrase, takeOver: true, ticket: ticket(2) };
+      expect((await other.ask('signIn', ask)).me.name).toBe('Ana');
+    } finally {
+      Date.now = now;
+    }
+  });
+
+  it('the captain lets anyone in, frees a name and removes somebody; nobody else can', async () => {
+    const cap = await join('Cap');
+    const ana = await join('Ana');
+    const ben = await join('Ben');
+    expect((await ben.ask('home', {})).captain).toBe('Cap');
+    ana.drop();
+    const other = await Phone.open(server.port);
+    await expect(signIn(other, 'Ana', 1)).rejects.toMatchObject({
+      message: expect.stringContaining('ask Cap') as string,
+    });
+    await cap.until(() => knocks(cap).length === 1);
+    expect(knocks(cap)[0]).toMatchObject({ name: 'Ana', mine: false });
+    await cap.ask('answerKnock', { knock: knocks(cap)[0]!.id, yes: true });
+    expect((await signIn(other, 'Ana', 1)).me.name).toBe('Ana');
+
+    for (const type of ['freeName', 'removeFromCrew'] as const) {
+      await expect(ben.ask(type, { name: 'Ana' })).rejects.toMatchObject({ code: 'notAllowed' });
+      await expect(cap.ask(type, { name: 'Cap' })).rejects.toMatchObject({ code: 'notAllowed' });
+    }
+    await expect(cap.ask('deleteProfile', {})).rejects.toMatchObject({ code: 'notAllowed' });
+    await cap.ask('freeName', { name: 'Ana' });
+    await other.until(() => other.messages.some((it) => it.type === 'signedOut'));
+    await expect(other.ask('createRoom', { vsBots: false })).rejects.toBeTruthy();
+    const third = await Phone.open(server.port);
+    expect((await signIn(third, 'Ana', 3)).me.name).toBe('Ana');
+    await cap.ask('removeFromCrew', { name: 'Ana' });
+    expect(store.profiles().map((it) => it.name)).toEqual(['Ben', 'Cap']);
+  });
+
+  it('the captain stays captain under another name, and a new namesake is nobody special', async () => {
+    const cap = await join('Cap');
+    await cap.ask('editProfile', { name: 'Admiral', avatar: 'whale' });
+    const other = await join('Cap');
+    expect((await cap.ask('home', {})).captain).toBe('Admiral');
+    await expect(other.ask('freeName', { name: 'Admiral' })).rejects.toMatchObject({
+      code: 'notAllowed',
+    });
+  });
+
+  it('a new passphrase is the way back in for a captain without a phone', async () => {
+    const cap = await join('Cap');
+    const ana = await join('Ana');
+    // A restart alone frees nothing.
+    await shutDown();
+    await launch({ passphrase, captain: 'Cap' });
+    const other = await Phone.open(server.port);
+    await expect(signIn(other, 'Cap', 1)).rejects.toMatchObject({ code: 'askOwner' });
+    await shutDown();
+    await launch({ passphrase: 'Fresh Rum', captain: 'Cap' });
+    const found = await Phone.open(server.port);
+    const ask = { passphrase: 'Fresh Rum', ticket: ticket(2) };
+    expect((await found.ask('signIn', { name: 'Cap', ...ask })).me.name).toBe('Cap');
+    expect((await found.ask('home', {})).captain).toBe('Cap');
+    // Everybody else stays signed in, and the old phone of the captain is out.
+    for (const [token, name] of [
+      [ana.token, 'Ana'],
+      [cap.token, undefined],
+    ] as const) {
+      const phone = await Phone.open(server.port, token);
+      const { me } = await phone.ask('hello', { protocol: PROTOCOL, token });
+      expect(me?.name).toBe(name);
+    }
+    const db = JSON.stringify([store.meta('passphrase'), store.meta('captain')]);
+    expect(db.toLowerCase()).not.toContain('rum');
+  });
+});
+
+describe('changing a profile', () => {
+  it('a new name and picture show at the table at once, and the scores stay', async () => {
+    const ana = await Phone.join(server.port, 'Ana');
+    const ben = await Phone.join(server.port, 'Ben');
+    await ana.ask('createRoom', { vsBots: false });
+    await ben.ask('joinRoom', { code: ana.room!.code });
+    const edit = (name: string) => ben.ask('editProfile', { name, avatar: 'puffer' });
+    await expect(edit('ANA')).rejects.toMatchObject({ code: 'nameTaken' });
+    await expect(edit('B')).rejects.toMatchObject({ code: 'invalid' });
+    const { id } = store.profileByName('Ben')!;
+    expect(await edit(' Benny ')).toEqual({ id, name: 'Benny', avatar: 'puffer' });
+    await ana.until((room) => room!.seats[1]!.name === 'Benny');
+    expect(ana.room!.seats[1]).toMatchObject({ avatar: 'puffer' });
+    // Only the case differs: still the same person's own name.
+    await edit('BENNY');
+    // The old name is free, and the same phone is still signed in.
+    await Phone.join(server.port, 'Ben');
+    const again = await Phone.open(server.port, ben.token);
+    const { me } = await again.ask('hello', { protocol: PROTOCOL, token: ben.token });
+    expect(me).toEqual({ id, name: 'BENNY', avatar: 'puffer' });
+  });
+
+  it('a deleted profile is off every list, signed out everywhere, and its name is free', async () => {
+    const [ana, ben] = (await table(2)) as [Phone, Phone];
+    await autoplay([ana, ben], isOver);
+    await ben.ask('deleteProfile', {});
+    await expect(ben.ask('createRoom', { vsBots: false })).rejects.toMatchObject({
+      code: 'signedOut',
+    });
+    const again = await Phone.open(server.port, ben.token);
+    expect((await again.ask('hello', { protocol: PROTOCOL, token: ben.token })).me).toBeNull();
+    const board = await ana.ask('leaderboard', { humansOnly: false });
+    expect(board.rows.map((row) => row.name)).toEqual(['Ana']);
+    expect((await ana.ask('home', {})).crew.map((it) => it.name)).toEqual(['Ana']);
+    // A new Ben starts from nothing.
+    const fresh = await Phone.join(server.port, 'Ben');
+    expect((await fresh.ask('leaderboard', { humansOnly: false })).rows).toHaveLength(1);
+    // Ana's game with the old one still counts, and survives a restart.
+    await shutDown();
+    await launch();
+    expect(store.finished()).toHaveLength(1);
+  }, 40_000);
+
+  it('deleting in the middle of a game leaves a First Mate, and no trace afterwards', async () => {
+    const [ana, ben, cleo] = (await table(3)) as [Phone, Phone, Phone];
+    const { id } = store.profileByName('Ben')!;
+    await ben.ask('deleteProfile', {});
+    await ana.until((room) => (room!.seats[1] as { standIn: boolean }).standIn);
+    await autoplay([ana, cleo], (phone) => (phone.room?.view?.round ?? 0) >= 2);
+    // Their seat still has a name, also after a restart.
+    await shutDown();
+    await launch();
+    expect(store.profiles().map((it) => it.name)).toEqual(['Ana', 'Cleo']);
+    expect(store.profile(id)).not.toBeNull();
+    const back = await Phone.open(server.port, ana.token);
+    await back.ask('joinRoom', { code: ana.room!.code });
+    expect(back.room!.seats[1]).toMatchObject({ name: 'Ben', standIn: true });
+    await back.ask('endGame', {});
+    server.hub.clearOldRooms();
+    expect(store.profile(id)).toBeNull();
+  }, 40_000);
+
+  it('a host who deletes their profile closes the lobby', async () => {
+    const ana = await Phone.join(server.port, 'Ana');
+    const ben = await Phone.join(server.port, 'Ben');
+    await ana.ask('createRoom', { vsBots: false });
+    await ben.ask('joinRoom', { code: ana.room!.code });
+    await ana.ask('deleteProfile', {});
+    await ben.until((room) => room === null);
+    expect(ben.messages.at(-1)).toEqual({ type: 'closed', reason: 'hostLeft' });
+  });
+
+  it('online, signing out locks the names again', async () => {
+    await shutDown();
+    await launch({ passphrase: 'Kraken Soup' });
+    const ana = await Phone.open(server.port);
+    await ana.ask('signUp', { name: 'Ana', avatar: 'cat', passphrase: 'Kraken Soup' });
+    await ana.ask('signOut', {});
+    expect(await ana.ask('home', {})).toMatchObject({ crew: [], locked: true });
+  });
+});
+
+describe('guests', () => {
+  it('play like anyone, but reach neither the names nor the leaderboard', async () => {
+    const ana = await Phone.join(server.port, 'Ana');
+    const ben = await Phone.join(server.port, 'Ben');
+    await ana.ask('createRoom', { vsBots: false });
+    const { code } = ana.room!;
+    const sam = await Phone.open(server.port);
+    const { me, token } = await sam.ask('signUp', { name: 'Sam', avatar: 'dog', guest: true });
+    expect(me).toMatchObject({ name: 'Sam', guest: true });
+    for (const phone of [ben, sam]) await phone.ask('joinRoom', { code });
+    await ana.ask('start', {});
+    const phones = [ana, ben, sam];
+    await Promise.all(phones.map((it) => it.until((room) => room?.view?.phase === 'bidding')));
+    await autoplay(phones, isOver);
+    const [game] = store.finished();
+    expect(game!.seats.map((seat) => seat.name)).toEqual(['Ana', 'Ben', 'Sam']);
+    const board = await ana.ask('leaderboard', { humansOnly: false });
+    expect(board.rows.map((row) => row.name).sort()).toEqual(['Ana', 'Ben']);
+    expect((await ana.ask('home', {})).crew.map((it) => it.name)).toEqual(['Ana', 'Ben']);
+    // A reload on their own phone finds them again; nobody else can become them.
+    const again = await Phone.open(server.port, token);
+    expect((await again.ask('hello', { protocol: PROTOCOL, token })).me).toEqual(me);
+    await expect(ben.ask('signIn', { name: 'Sam' })).rejects.toMatchObject({ code: 'noSuchName' });
+  }, 40_000);
+
+  it('take no name from the family, and cannot pass for one of them', async () => {
+    const guest = async (name: string) =>
+      (await Phone.open(server.port)).ask('signUp', { name, avatar: 'cat', guest: true });
+    await guest('Sam');
+    await guest('Sam');
+    await Phone.join(server.port, 'Sam');
+    await expect(guest('sam')).rejects.toMatchObject({ code: 'nameTaken' });
+    expect(store.profiles().map((it) => it.name)).toEqual(['Sam']);
+  });
+
+  it('online, a guest with a link sees no names and no leaderboard', async () => {
+    await shutDown();
+    await launch({ passphrase: 'Kraken Soup' });
+    const ana = await Phone.open(server.port);
+    await ana.ask('signUp', { name: 'Ana', avatar: 'cat', passphrase: 'Kraken Soup' });
+    await ana.ask('createRoom', { vsBots: false });
+    const sam = await Phone.open(server.port);
+    const invite = ana.room!.invite!;
+    await sam.ask('signUp', { name: 'Sam', avatar: 'dog', guest: true, invite });
+    expect(await sam.ask('home', {})).toMatchObject({ crew: [], locked: true });
+    await expect(sam.ask('leaderboard', { humansOnly: false })).rejects.toBeTruthy();
+    await sam.ask('joinRoom', { code: ana.room!.code });
+    await ana.until((room) => room!.seats.length === 2);
   });
 });
 

@@ -1,4 +1,4 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 
 /** The phone keeps the token; the server keeps only its hash. */
 export const newToken = (): string => randomBytes(32).toString('hex');
@@ -9,6 +9,10 @@ export function sameText(a: string, b: string): boolean {
   const hash = (text: string) => createHash('sha256').update(text).digest();
   return timingSafeEqual(hash(a), hash(b));
 }
+
+/** For something people made up themselves, which a quick hash would not protect. */
+export const slowHash = (text: string, salt: string): string =>
+  scryptSync(text.toLowerCase(), salt, 32).toString('hex');
 
 /** Allows a few wrong tries, then makes everyone wait a minute. */
 export class Limiter {

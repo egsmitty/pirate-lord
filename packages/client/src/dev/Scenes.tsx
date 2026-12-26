@@ -21,7 +21,7 @@ import {
 import { Backdrop } from '../art/Backdrop';
 import { LeaderboardView } from '../screens/Leaderboard';
 import { Lobby } from '../screens/Lobby';
-import { NewProfile } from '../screens/SignIn';
+import { Gate, NewProfile, Title } from '../screens/SignIn';
 import { CardFace } from '../art/CardFace';
 import { CardAntic, WinAntic } from '../table/BigMoments';
 import { Table, type TableActions } from '../table/Table';
@@ -190,15 +190,15 @@ const scenes: Record<string, () => React.ReactNode> = {
   antics: () => <Antics />,
   parrotwin: () => tookTrick(4, suitWins('parrot')),
   jollywin: () => tookTrick(6, suitWins('jolly')),
+  gate: () => (
+    <main className="screen signin">
+      <Title />
+      <Gate onBack={() => {}} />
+    </main>
+  ),
   invited: () => (
     <main className="screen signin">
-      <NewProfile
-        passphrase={false}
-        first="cat"
-        back="I’ve played before"
-        onBack={() => {}}
-        onKnown={() => {}}
-      />
+      <NewProfile first="cat" back="I’ve played before" onBack={() => {}} onKnown={() => {}} />
     </main>
   ),
   leadagain: () => <LeadAgain />,
@@ -256,6 +256,14 @@ const scenes: Record<string, () => React.ReactNode> = {
         4,
       ),
     ),
+  fled: () => {
+    const hers = find(4, inRound(6, myTurn(1)), (s) => s.hands[0]!.includes(66));
+    return table(
+      room(applyAction(hers, { type: 'play', seat: 0, card: 66, as: 'escape' }), 4, {
+        events: [{ type: 'played', seat: 0 }],
+      }),
+    );
+  },
   waiting: () =>
     table(
       room(
@@ -348,7 +356,7 @@ const scenes: Record<string, () => React.ReactNode> = {
       ),
     ),
   leaderboard: () => (
-    <LeaderboardView board={BOARD} humansOnly={false} setHumansOnly={() => {}} onBack={() => {}} />
+    <LeaderboardView board={BOARD} humansOnly setHumansOnly={() => {}} onBack={() => {}} />
   ),
 };
 

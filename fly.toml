@@ -7,6 +7,10 @@ app = 'smith-pirates'
 primary_region = 'iad'
 
 [build]
+
+[env]
+  CAPTAIN = 'Smitty'
+
 [[mounts]]
   source = 'pirate_data'
   destination = '/data'

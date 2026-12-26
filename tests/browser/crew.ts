@@ -115,9 +115,18 @@ export class Phone {
     return this.page.getByRole('button', { name });
   }
 
+  async unlock(passphrase: string): Promise<void> {
+    await this.page.getByLabel('Family passphrase').fill(passphrase);
+    await this.button('Go on').tap();
+  }
+
   async signUp(): Promise<this> {
     const { page } = this;
     await expect(page.locator('.signin')).toBeVisible();
+    // Right after the passphrase, the next screen may still be on its way.
+    await expect(
+      this.button('I’m new here').or(page.getByLabel('Your name')).first(),
+    ).toBeVisible();
     if (await this.button('I’m new here').isVisible()) await this.button('I’m new here').tap();
     await page.getByLabel('Your name').fill(this.name);
     await this.button('Climb aboard').tap();

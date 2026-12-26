@@ -3,6 +3,7 @@ import type {
   AvatarId,
   GameMove,
   Home,
+  Knock,
   Profile,
   RequestType,
   Requests,
@@ -34,12 +35,23 @@ export interface AppState {
   invite: string | null;
   /** The secret part of that link. With it nobody asks for the passphrase. */
   inviteKey: string | null;
+  /** Phones that want to sign in as this person, or as anyone if this is the captain. */
+  knocks: Knock[];
+  /** This phone is waiting to be let in as `name`, and how that can happen. */
+  outside: { name: string; how: string } | null;
   /** A short message at the bottom of the screen. */
   note: string | null;
   banter: boolean;
 }
 
 const [, linkCode, linkKey] = /^\/j\/([a-z]{4})(?:\/([\w-]+))?\/?$/i.exec(location.pathname) ?? [];
+
+const CLOSED: Record<Extract<ServerMessage, { type: 'closed' }>['reason'], string> = {
+  ended: 'The host ended the game. Nothing was recorded.',
+  removed: 'The host took you off the table.',
+  hostLeft: 'The host left, so the table is closed.',
+  idle: 'Nothing happened for a while, so the table is closed.',
+};
 
 class App {
   private state: AppState = {
@@ -53,6 +65,8 @@ class App {
     invite: linkCode?.toUpperCase() ?? null,
     inviteKey: linkKey ?? null,
     note: null,
+    knocks: [],
+    outside: null,
     banter: load('banter') !== 'off',
   };
   private readonly listeners = new Set<() => void>();
@@ -62,6 +76,10 @@ class App {
     message: (message) => this.hear(message),
     lost: () => this.lost(),
   });
+  /** Only until somebody is signed in, and never on the phone itself. */
+  private passphrase: string | null = null;
+  /** Proves to the server that it is this phone which is waiting to be let in. */
+  private ticket: { name: string; ticket: string } | null = null;
   private offlineTimer: ReturnType<typeof setTimeout> | null = null;
   private noteTimer: ReturnType<typeof setTimeout> | null = null;
   /** The next snapshot comes after a break and replaces whatever was here. */
@@ -70,6 +88,7 @@ class App {
   private unsent: Requests['act']['ask'] | null = null;
 
   start(): void {
+    save('passphrase', null); // Phones used to keep it, where the next person could read it.
     this.net.start();
     this.lost();
     document.addEventListener('visibilitychange', () => {
@@ -100,10 +119,25 @@ class App {
       this.startOver = true;
       if (welcome.me) save('name', welcome.me.name);
       else if (this.state.returning === null) save('token', null);
-      this.set({ welcome, me: welcome.me, ready: true, offline: false });
+      const home = await this.unlocked(welcome);
+      this.set({ welcome: { ...welcome, ...home }, me: welcome.me, ready: true, offline: false });
       if (welcome.me) await this.returnToTable();
+      else if (this.state.returning === null) await this.knockAgain();
     } catch {
       // The socket dropped again; the next one starts over.
+    }
+  }
+
+  /** After a dropped connection nobody has to type the passphrase twice. */
+  private async unlocked(home: Home): Promise<Home> {
+    const { passphrase } = this;
+    if (!home.locked || !passphrase) return home;
+    try {
+      return await this.net.ask('unlock', { passphrase });
+    } catch (error) {
+      if (!(error instanceof NetError)) throw error;
+      if (error.code === 'wrongPassphrase') this.passphrase = null;
+      return home;
     }
   }
 
@@ -125,7 +159,7 @@ class App {
       save('room', null);
       this.playback.clear();
       this.set({ room: null });
-      if (invite) this.note(error.message);
+      this.note(error.message);
     }
   }
 
@@ -169,12 +203,15 @@ class App {
       }
       case 'closed':
         this.forgetTable();
-        this.note(
-          message.reason === 'ended'
-            ? 'The host ended the game. Nothing was recorded.'
-            : 'The host took you off the table.',
-        );
+        this.note(CLOSED[message.reason]);
         return void this.refreshHome();
+      case 'knocks':
+        return this.set({ knocks: message.knocks });
+      case 'knockAnswered':
+        return void this.knockAgain();
+      case 'signedOut':
+        void this.forgetMe();
+        return this.note('You were signed out by the captain.');
       case 'replaced':
         this.net.stop();
         return this.set({ replaced: true });
@@ -212,34 +249,88 @@ class App {
     return invite && inviteKey ? { invite: `${invite}/${inviteKey}` } : {};
   }
 
-  /** Online, the family passphrase is typed once on each phone, which then remembers it. */
-  async signIn(name: string, typed?: string, takeOver = false): Promise<void> {
-    const passphrase = typed ?? load('passphrase');
-    await this.enter(
-      this.net.ask('signIn', {
-        name,
-        ...(passphrase && { passphrase }),
-        ...this.invited(),
-        ...(takeOver && { takeOver }),
-      }),
-    );
-    if (typed) save('passphrase', typed);
+  /** The passphrase opens the list of names. */
+  async unlock(passphrase: string): Promise<void> {
+    const home = await this.net.ask('unlock', { passphrase });
+    this.passphrase = passphrase;
+    const { welcome } = this.state;
+    if (welcome) this.set({ welcome: { ...welcome, ...home } });
   }
 
-  async signUp(name: string, avatar: AvatarId, typed: string): Promise<void> {
+  /** Online this takes the family passphrase. The phone stays signed in, but never keeps that. */
+  async signIn(name: string, typed?: string, takeOver = false): Promise<void> {
+    const passphrase = typed ?? this.passphrase;
+    // Phones lose their connection, and a home screen app may even start over, while the owner is asked.
+    const knock = JSON.parse(load('knock') ?? 'null') as { name: string; ticket: string } | null;
+    const ticket =
+      this.ticket?.name === name
+        ? this.ticket.ticket
+        : knock?.name === name
+          ? knock.ticket
+          : newId();
+    this.ticket = { name, ticket };
+    const answer = this.net.ask('signIn', {
+      name,
+      ticket,
+      ...(passphrase && { passphrase }),
+      ...this.invited(),
+      ...(takeOver && { takeOver }),
+    });
+    try {
+      await this.enter(answer);
+      this.stopKnocking();
+    } catch (error) {
+      if (!(error instanceof NetError) || error.code === 'offline') throw error;
+      if (error.code !== 'askOwner') {
+        this.stopKnocking();
+        throw error;
+      }
+      save('knock', JSON.stringify(this.ticket));
+      this.set({ outside: { name, how: error.message } });
+    }
+  }
+
+  /** Was this phone let in meanwhile? */
+  private async knockAgain(): Promise<void> {
+    const knock = JSON.parse(load('knock') ?? 'null') as { name: string } | null;
+    const name = this.state.outside?.name ?? knock?.name;
+    if (!name || this.state.me) return;
+    try {
+      await this.signIn(name);
+    } catch (error) {
+      if (error instanceof NetError && error.code === 'turnedAway') this.note(error.message);
+    }
+  }
+
+  /** No longer waiting: let in, turned away, or it was the wrong name. */
+  stopKnocking(): void {
+    if (this.state.outside && this.ticket)
+      this.net.ask('stopKnocking', { ticket: this.ticket.ticket }).catch(() => {});
+    this.ticket = null;
+    save('knock', null);
+    this.set({ outside: null });
+  }
+
+  answerKnock(knock: string, yes: boolean): void {
+    void this.try('answerKnock', { knock, yes });
+  }
+
+  async signUp(name: string, avatar: AvatarId, guest: boolean, typed: string): Promise<void> {
+    const passphrase = typed || this.passphrase;
     await this.enter(
       this.net.ask('signUp', {
         name,
         avatar,
-        ...(typed && { passphrase: typed }),
+        ...(guest && { guest }),
+        ...(passphrase && { passphrase }),
         ...this.invited(),
       }),
     );
-    if (typed) save('passphrase', typed);
   }
 
   private async enter(answer: Promise<{ token: string; me: Profile }>): Promise<void> {
     const { token, me } = await answer;
+    this.passphrase = null;
     save('token', token);
     save('name', me.name);
     this.set({ me });
@@ -248,16 +339,34 @@ class App {
   }
 
   async signOut(): Promise<void> {
-    if (!(await this.try('signOut', {}))) return;
-    save('token', null);
-    this.forgetTable();
-    this.set({ me: null });
+    if (await this.try('signOut', {})) await this.forgetMe();
+  }
+
+  async editProfile(name: string, avatar: AvatarId): Promise<void> {
+    const me = await this.net.ask('editProfile', { name, avatar });
+    save('name', me.name);
+    this.set({ me });
     await this.refreshHome();
+  }
+
+  async deleteProfile(): Promise<void> {
+    if (!(await this.try('deleteProfile', {}))) return;
+    await this.forgetMe();
+    this.note('Your profile is gone. Fair winds!');
+  }
+
+  private async forgetMe(): Promise<void> {
+    save('token', null);
+    save('name', null);
+    this.set({ knocks: [] });
+    this.forgetTable();
+    await this.refreshHome(); // First, so that a guest never sees the names on the way out.
+    this.set({ me: null });
   }
 
   async refreshHome(): Promise<void> {
     try {
-      const home: Home = await this.net.ask('home', {});
+      const home = await this.unlocked(await this.net.ask('home', {}));
       const { welcome } = this.state;
       if (welcome) this.set({ welcome: { ...welcome, ...home } });
     } catch {

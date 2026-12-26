@@ -12,7 +12,7 @@ import {
 import { MAX_SEATS, MIN_SEATS } from '@pirate/engine';
 import type { RoomSnapshot, SeatInfo } from '@pirate/server/protocol';
 import { app, useApp } from '../app/app';
-import { Button, Sheet, Code, SpeedChoice } from '../app/ui';
+import { Button, Confirm, Sheet, Code, SpeedChoice } from '../app/ui';
 import { faceOf, Portrait } from '../art/Portrait';
 
 /** The link to share. A page opened as "localhost" would share a link that works nowhere else. */
@@ -27,6 +27,7 @@ export function Lobby({ room }: { room: RoomSnapshot }) {
   const { welcome } = useApp();
   const [open, setOpen] = useState<string | null>(null);
   const [moving, setMoving] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const host = room.host === room.me;
   // The QR code and Share carry a secret that lets people straight in; the short one is for typing.
   const address = inviteLink(room.code, welcome?.shareUrl ?? null);
@@ -37,6 +38,7 @@ export function Lobby({ room }: { room: RoomSnapshot }) {
   const openSeat = room.seats.findIndex((it) => idOf(it) === open);
   const taken = room.seats.flatMap((it) => (it.kind === 'bot' ? [it.character] : []));
   const enough = room.seats.length >= MIN_SEATS;
+  const company = room.seats.some((it, i) => it.kind === 'person' && i !== room.me);
 
   return (
     <main className="screen lobby">
@@ -119,11 +121,26 @@ export function Lobby({ room }: { room: RoomSnapshot }) {
         ) : (
           <p className="waiting">Waiting for {room.seats[room.host]?.name} to start…</p>
         )}
-        <Button kind="wood" icon="leave" onClick={() => void app.leaveTable()}>
+        <Button
+          kind="wood"
+          icon="leave"
+          onClick={() => (host && company ? setLeaving(true) : void app.leaveTable())}
+        >
           Leave
         </Button>
       </section>
 
+      {leaving && (
+        <Confirm
+          title="Close the table?"
+          yes="Leave"
+          no="Stay"
+          onYes={() => void app.leaveTable()}
+          onNo={() => setLeaving(false)}
+        >
+          <p>You’re the host. If you leave, everyone goes home.</p>
+        </Confirm>
+      )}
       {open === 'add' && (
         <BotSheet
           title="Add a bot"

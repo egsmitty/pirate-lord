@@ -218,16 +218,25 @@ export function Confetti() {
 const FIRST_PIRATE = CARDS.findIndex((it) => it.kind === 'pirate');
 
 /** The silly move of a special card as it lands. */
-export function CardAntic({ card }: { card: Card }) {
+export function CardAntic({ card, fled = false }: { card: Card; fled?: boolean }) {
   const { kind } = info(card);
   if (kind === 'pirate') return <PirateAntic who={card - FIRST_PIRATE} />;
+  if (fled) return <EscapeAntic fled />;
   if (kind === 'tigress') return <TigressAntic />;
   if (kind === 'escape') return <EscapeAntic />;
   return null;
 }
 
 /** The card that took the trick is pleased with itself. */
-export function WinAntic({ card, delay }: { card: Card; delay: number }) {
+export function WinAntic({
+  card,
+  fled = false,
+  delay,
+}: {
+  card: Card;
+  fled?: boolean;
+  delay: number;
+}) {
   const [on, setOn] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setOn(true), delay);
@@ -236,5 +245,5 @@ export function WinAntic({ card, delay }: { card: Card; delay: number }) {
   if (!on) return null;
   const it = info(card);
   if (it.kind === 'number') return <SuitAntic suit={it.suit} />;
-  return <CoinAntic say={it.kind === 'escape' ? 'Oops!' : 'Mine!'} />;
+  return <CoinAntic say={fled || it.kind === 'escape' ? 'Oops!' : 'Mine!'} />;
 }

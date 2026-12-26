@@ -30,6 +30,7 @@ const server = await startServer({
   ...(online && { proxyHeader: env.FLY_APP_NAME ? 'fly-client-ip' : 'x-forwarded-for' }),
   ...(existsSync(clientDir) && { clientDir }),
   ...(passphrase && { passphrase }),
+  ...(env.CAPTAIN && { captain: env.CAPTAIN }),
   ...(shareUrl && { shareUrl }),
   ...(env.TIMINGS && { timings: JSON.parse(env.TIMINGS) as Partial<Timings> }),
 }).catch((error: NodeJS.ErrnoException) => {

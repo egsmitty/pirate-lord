@@ -18,6 +18,11 @@ All seven milestones are built. Checked on 24 December 2026:
 - Then: tablets and computers show the game enlarged, a banner says when it is your turn, you sit in the
   row of players, nothing can be picked between tricks, and only whoever made the table is host. A card
   led right after winning no longer flies off with the old trick.
+- Then: names and leaderboard wait for the passphrase, four more pictures, lobbies close when the host leaves
+  or after 15 quiet minutes, and a Tigress played as an Escape rows away in the boat herself.
+- And: friends can play as guests, and the leaderboard opens on games without bots. Profiles can be
+  changed or deleted, and phones no longer keep the passphrase.
+- And: online, a name can only be used on another device if its owner or the captain says yes.
 - Benchmarks, 1,000 games each, measured before that last rule change; every target met:
 
 ```

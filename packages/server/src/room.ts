@@ -19,6 +19,7 @@ import {
 import { chatter } from './chatter';
 import { LEARNING, SPEEDS } from './protocol';
 import type {
+  ClosedReason,
   ErrorCode,
   GameMove,
   LobbyChange,
@@ -56,8 +57,8 @@ export interface RoomWorld {
   store: Store;
   timings: Timings;
   profile(id: string): Profile;
-  /** The room is gone; forget it. */
-  closed(room: Room): void;
+  /** The room is gone; forget it, and tell whoever still had it open why. */
+  closed(room: Room, reason?: ClosedReason): void;
 }
 
 /** Someone taking over a person's seat plays as a plain First Mate and says nothing. */
@@ -180,7 +181,7 @@ export class Room {
     this.arm();
   }
 
-  /** Leaving on purpose: gives up the seat in a lobby, keeps it in a game. */
+  /** Leaving on purpose: gives up the seat in a lobby, keeps it in a game. No lobby without its host. */
   leave(profileId: string): void {
     this.viewers.delete(profileId);
     this.left.add(profileId);
@@ -189,20 +190,29 @@ export class Room {
     if (this.inLobby) this.record.seats.splice(seat, 1);
     else this.awaySince.set(profileId, Date.now());
     if (this.people().length === 0) return this.drop();
+    if (this.seatOf(this.record.hostId) < 0) return this.drop('hostLeft');
     // A locked phone may still come back to the podium.
     if (this.finished && this.people().every((id) => this.left.has(id))) return this.drop();
-    // Only whoever gives up the seat gives up the hat. In a game they are still the host on return.
-    if (this.seatOf(this.record.hostId) < 0) this.passHat();
     this.save();
     this.publish();
     this.arm();
   }
 
-  /** The host has left the lobby for good: somebody who is still here takes over. */
-  private passHat(): void {
-    const here = this.record.seats.find((seat) => seat.kind === 'person' && this.isPresent(seat));
-    // With nobody here the lobby still needs an owner for when someone returns.
-    this.record.hostId = here?.kind === 'person' ? here.profileId : this.people()[0]!;
+  /** Deleted their profile. They won't be back, so a First Mate plays their game to its end. */
+  quit(profileId: string): void {
+    this.leave(profileId);
+    const seat = this.record.seats[this.seatOf(profileId)];
+    if (this.dropped || seat?.kind !== 'person') return;
+    if (this.people().length === 1) return this.drop();
+    seat.standIn = true;
+    this.save();
+    this.publish();
+    this.arm();
+  }
+
+  /** Somebody here has a new name or picture. */
+  refresh(): void {
+    this.publish();
   }
 
   // --- The lobby
@@ -289,8 +299,7 @@ export class Room {
 
   endGame(profileId: string): void {
     this.needHost(profileId);
-    this.tellAll({ type: 'closed', reason: 'ended' });
-    this.drop();
+    this.drop('ended');
   }
 
   handOver(profileId: string, seatNumber: number): void {
@@ -671,10 +680,6 @@ export class Room {
       });
   }
 
-  private tellAll(message: ServerMessage): void {
-    for (const viewer of this.viewers.values()) viewer.send(message);
-  }
-
   // --- The end
 
   private save(): void {
@@ -682,10 +687,10 @@ export class Room {
     this.world.store.saveRoom(this.record);
   }
 
-  drop(): void {
+  drop(reason?: ClosedReason): void {
     this.world.store.dropRoom(this.record);
     this.stop();
-    this.world.closed(this);
+    this.world.closed(this, reason);
   }
 
   /** Stops the clocks. Everything needed to go on later is already on disk. */

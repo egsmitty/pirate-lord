@@ -5,7 +5,7 @@ import type { CharacterId, Level } from '@pirate/bots/characters';
  * What the phones and the server say to each other, as JSON over one WebSocket.
  * Raise PROTOCOL when a message changes shape: older pages then reload themselves.
  */
-export const PROTOCOL = 7;
+export const PROTOCOL = 9;
 
 /** How long the Pirate Lord's entrance lasts on the phones, in milliseconds. Bots wait for it too. */
 export const SHOW = { lord: 4200 } as const;
@@ -35,6 +35,10 @@ export const AVATARS = [
   'cat',
   'monkey',
   'gull',
+  'shark',
+  'penguin',
+  'puffer',
+  'dog',
 ] as const;
 export type AvatarId = (typeof AVATARS)[number];
 
@@ -45,6 +49,8 @@ export interface Profile {
   id: string;
   name: string;
   avatar: AvatarId;
+  /** A friend who drops by: plays like anyone, but is on no list and no leaderboard. */
+  guest?: true;
 }
 
 export type SeatInfo = {
@@ -103,6 +109,10 @@ export interface GameInProgress {
 export interface Home {
   /** `here` is someone playing at this moment: only they themselves should tap that name. */
   crew: { name: string; avatar: AvatarId; here: boolean }[];
+  /** The names are kept back until this page gives the family passphrase. */
+  locked: boolean;
+  /** Who may let anyone in and manage the crew. Only online, and only if there is one. */
+  captain: string | null;
   games: GameInProgress[];
 }
 
@@ -110,8 +120,6 @@ export interface Welcome extends Home {
   me: Profile | null;
   /** The address to share when the page itself was opened as localhost. */
   shareUrl: string | null;
-  /** This server asks for the family passphrase before anyone signs in on a new phone. */
-  passphrase: boolean;
 }
 
 /** Says which moment of the game an action was meant for. */
@@ -134,8 +142,16 @@ export type LobbyChange =
 
 export interface Requests {
   hello: { ask: { protocol: number; token?: string }; answer: Welcome };
+  /** Shows the names, for whoever knows the family passphrase. */
+  unlock: { ask: { passphrase: string }; answer: Home };
   signUp: {
-    ask: { name: string; avatar: AvatarId; passphrase?: string; invite?: string };
+    ask: {
+      name: string;
+      avatar: AvatarId;
+      guest?: boolean;
+      passphrase?: string;
+      invite?: string;
+    };
     answer: { token: string; me: Profile };
   };
   /**
@@ -144,10 +160,27 @@ export interface Requests {
    */
   signIn: {
     /** `takeOver` confirms that a name in use on another page is really yours. */
-    ask: { name: string; passphrase?: string; invite?: string; takeOver?: boolean };
+    ask: {
+      name: string;
+      passphrase?: string;
+      invite?: string;
+      takeOver?: boolean;
+      /** A secret this phone made up. With it, it asks again whether it was let in. */
+      ticket?: string;
+    };
     answer: { token: string; me: Profile };
   };
+  /** The answer of a profile's owner, or of the captain, to a phone that wants to sign in as them. */
+  answerKnock: { ask: { knock: string; yes: boolean }; answer: null };
+  stopKnocking: { ask: { ticket: string }; answer: null };
+  /** For the captain: signs somebody out everywhere, so that their name is free to sign in to. */
+  freeName: { ask: { name: string }; answer: null };
+  removeFromCrew: { ask: { name: string }; answer: null };
   signOut: { ask: object; answer: null };
+  /** Another name or picture; games and scores stay. */
+  editProfile: { ask: { name: string; avatar: AvatarId }; answer: Profile };
+  /** Off every list for good. */
+  deleteProfile: { ask: object; answer: null };
   home: { ask: object; answer: Home };
   createRoom: { ask: { vsBots: boolean }; answer: null };
   /**
@@ -177,12 +210,24 @@ export type ClientMessage = {
   [T in RequestType]: { type: T; id: string } & Requests[T]['ask'];
 }[RequestType];
 
+/** Another phone wants to sign in as `name`. */
+export interface Knock {
+  id: string;
+  name: string;
+  mine: boolean;
+}
+
+/** Why a whole table is gone. */
+export type ClosedReason = 'ended' | 'hostLeft' | 'idle';
+
 export type ErrorCode =
   | 'tooManyTries'
   | 'nameTaken'
   | 'noSuchName'
   | 'nameInUse'
   | 'wrongPassphrase'
+  | 'askOwner'
+  | 'turnedAway'
   | 'noSuchRoom'
   | 'alreadyStarted'
   | 'roomFull'
@@ -195,8 +240,12 @@ export type ServerMessage =
   | { type: 'answer'; id: string; ok: true; data: unknown }
   | { type: 'answer'; id: string; ok: false; code: ErrorCode; message: string }
   | { type: 'room'; room: RoomSnapshot }
-  | { type: 'closed'; reason: 'ended' | 'removed' }
+  | { type: 'closed'; reason: 'removed' | ClosedReason }
   | { type: 'replaced' }
+  | { type: 'knocks'; knocks: Knock[] }
+  /** Somebody said yes or no: sign in again to find out. */
+  | { type: 'knockAnswered' }
+  | { type: 'signedOut' }
   | { type: 'reload' };
 
 export interface LeaderboardRow {

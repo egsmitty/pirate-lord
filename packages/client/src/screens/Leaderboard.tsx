@@ -8,7 +8,7 @@ import { Portrait } from '../art/Portrait';
 const percent = (rate: number | null) => (rate === null ? '–' : `${Math.round(100 * rate)}%`);
 
 export function LeaderboardScreen({ onBack }: { onBack: () => void }) {
-  const [humansOnly, setHumansOnly] = useState(false);
+  const [humansOnly, setHumansOnly] = useState(true);
   const [board, setBoard] = useState<Leaderboard | null>(null);
   useEffect(() => {
     let current = true;
@@ -45,23 +45,27 @@ export function LeaderboardView({
         <button
           type="button"
           role="radio"
-          aria-checked={!humansOnly}
-          onClick={() => setHumansOnly(false)}
-        >
-          All games
-        </button>
-        <button
-          type="button"
-          role="radio"
           aria-checked={humansOnly}
           onClick={() => setHumansOnly(true)}
         >
           Humans only
         </button>
+        <button
+          type="button"
+          role="radio"
+          aria-checked={!humansOnly}
+          onClick={() => setHumansOnly(false)}
+        >
+          All games
+        </button>
       </div>
       <section className="panel board">
         {board && board.rows.length === 0 && (
-          <p className="lead">No finished games yet. The first name here could be yours!</p>
+          <p className="lead">
+            {humansOnly
+              ? 'No finished games without bots yet. Those with bots are under “All games”.'
+              : 'No finished games yet. The first name here could be yours!'}
+          </p>
         )}
         {board && board.rows.length > 0 && (
           <ol>

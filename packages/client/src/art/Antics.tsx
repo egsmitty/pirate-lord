@@ -174,8 +174,9 @@ export const TigressAntic = () => (
   </Antic>
 );
 
-export const EscapeAntic = () => (
-  <Antic name="flee" say="Bye-bye!">
+/** `fled`: the Tigress, who first has to turn into an Escape. */
+export const EscapeAntic = ({ fled = false }: { fled?: boolean }) => (
+  <Antic name={fled ? 'flee turned' : 'flee'} say={fled ? 'Not me!' : 'Bye-bye!'}>
     {[-34, -16, 0, 17, 35].map((x, i) => (
       <circle
         key={x}
@@ -184,7 +185,12 @@ export const EscapeAntic = () => (
         cy="124"
         r={5 + (i % 2) * 2.5}
         fill="#bfe6ee"
-        style={{ '--x': `${x * 1.3}px`, animationDelay: `${0.4 + i * 0.13}s` } as CSSProperties}
+        style={
+          {
+            '--x': `${x * 1.3}px`,
+            animationDelay: `${(fled ? 0.9 : 0.4) + i * (fled ? 0.06 : 0.13)}s`,
+          } as CSSProperties
+        }
       />
     ))}
   </Antic>

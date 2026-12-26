@@ -49,6 +49,12 @@ export interface FinishedGame {
 
 export const nameKey = (name: string): string => name.normalize('NFC').toLocaleLowerCase('en');
 
+/** Stands where a name would, so that a guest never takes one. Longer than any name can be. */
+const guestKey = (id: string): string => `guest ${id}`;
+
+/** The same for someone who deleted their profile while a game still needs their seat. */
+const goneKey = (id: string): string => `gone ${id}`;
+
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS profiles (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE,
@@ -56,6 +62,7 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY, profile_id TEXT NOT NULL REFERENCES profiles(id),
     created INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS rooms (
     code TEXT PRIMARY KEY, data TEXT NOT NULL, updated INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS games (
@@ -70,6 +77,7 @@ const SCHEMA = `
 interface ProfileRow {
   id: string;
   name: string;
+  name_key: string;
   avatar: AvatarId;
 }
 
@@ -77,6 +85,7 @@ const toProfile = (row: ProfileRow): Profile => ({
   id: row.id,
   name: row.name,
   avatar: row.avatar,
+  ...(row.name_key === guestKey(row.id) && { guest: true as const }),
 });
 
 /** All reading and writing of the SQLite file. Calls are synchronous: once one returns, it's saved. */
@@ -111,9 +120,13 @@ export class Store {
 
   // --- Profiles and sessions
 
+  /** The family, without guests. */
   profiles(): Profile[] {
     const rows = this.db.prepare('SELECT * FROM profiles ORDER BY name_key').all() as ProfileRow[];
-    return rows.map(toProfile);
+    return rows
+      .filter((it) => it.name_key !== goneKey(it.id))
+      .map(toProfile)
+      .filter((it) => !it.guest);
   }
 
   profileByName(name: string): Profile | null {
@@ -127,9 +140,63 @@ export class Store {
   }
 
   addProfile(profile: Profile): void {
+    const key = profile.guest ? guestKey(profile.id) : nameKey(profile.name);
     this.db
       .prepare('INSERT INTO profiles VALUES (?, ?, ?, ?, ?)')
-      .run(profile.id, profile.name, nameKey(profile.name), profile.avatar, Date.now());
+      .run(profile.id, profile.name, key, profile.avatar, Date.now());
+  }
+
+  updateProfile(profile: Profile): void {
+    const key = profile.guest ? guestKey(profile.id) : nameKey(profile.name);
+    this.db
+      .prepare('UPDATE profiles SET name = ?, name_key = ?, avatar = ? WHERE id = ?')
+      .run(profile.name, key, profile.avatar, profile.id);
+  }
+
+  /** Small facts about this server. */
+  meta(key: string): string | null {
+    const row = this.db.prepare('SELECT value FROM meta WHERE key = ?').get(key) as
+      { value: string } | undefined;
+    return row?.value ?? null;
+  }
+
+  setMeta(key: string, value: string): void {
+    this.db.prepare('INSERT OR REPLACE INTO meta VALUES (?, ?)').run(key, value);
+  }
+
+  /** Notes that a phone is still in use: `created` holds when it last said hello. */
+  touchSession(tokenHash: string): void {
+    this.db
+      .prepare('UPDATE sessions SET created = ? WHERE token_hash = ?')
+      .run(Date.now(), tokenHash);
+  }
+
+  /** Is a phone signed in as this person, that has been used since then? */
+  hasPhone(profileId: string, since: number): boolean {
+    return !!this.db
+      .prepare('SELECT 1 FROM sessions WHERE profile_id = ? AND created >= ? LIMIT 1')
+      .get(profileId, since);
+  }
+
+  dropSessions(profileId: string): void {
+    this.db.prepare('DELETE FROM sessions WHERE profile_id = ?').run(profileId);
+  }
+
+  /** Signs every phone out and frees the name. The rest goes with `forgetGone`. */
+  deleteProfile(id: string): void {
+    this.together(() => {
+      this.dropSessions(id);
+      this.db.prepare('UPDATE profiles SET name_key = ? WHERE id = ?').run(goneKey(id), id);
+    });
+  }
+
+  /** Removes deleted profiles for real, once no table has a seat of theirs. */
+  forgetGone(isSeated: (id: string) => boolean): void {
+    const gone = this.db
+      .prepare("SELECT id FROM profiles WHERE name_key = 'gone ' || id")
+      .all() as { id: string }[];
+    for (const { id } of gone)
+      if (!isSeated(id)) this.db.prepare('DELETE FROM profiles WHERE id = ?').run(id);
   }
 
   addSession(tokenHash: string, profileId: string): void {

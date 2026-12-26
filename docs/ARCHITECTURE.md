@@ -48,32 +48,51 @@ after a restart. All waits are in `timings.ts`. With nobody connected, nothing a
 
 `net.ts` keeps one WebSocket, checks it on every wake-up (`visibilitychange`, `pageshow`, `online`) and
 every 10 seconds, and retries quickly. "Reconnecting…" appears after 2 seconds. A move made without a
-connection is sent again when it returns. A saved token signs in silently; tapping your name on any device
-does the same job. The newest page of a person has the seat.
+connection is sent again when it returns. A saved token signs in silently; on another device you tap your
+name. The newest page of a person has the seat.
+
+When a table goes, `closed` tells every phone that still has it open why: the host ended the game or left the
+lobby, or nothing happened for 15 minutes. A phone that was offline hears it when it asks for its seat.
+`PROTOCOL` in `protocol.ts` goes up whenever messages change; pages from before then reload themselves.
 
 ## Data
 
 SQLite in `data/lan.db`, or `online.db` in production: profiles, sessions,
 rooms with their games, actions, and finished games for the leaderboard. A game is recorded when its tenth
-round is scored. The leaderboard is computed from finished games each time, so its definitions can
+round is scored.
+
+Guests are profiles too, but `name_key` holds "guest" and their ID instead of the name. So they are on no
+list, never take a name, and can't be signed in to. A deleted profile is marked the same way with "gone",
+since a game may still need a name for the seat, and the row is removed once no table does. Finished games
+keep the names people had then.
+
+The leaderboard is computed from finished games each time, so its definitions can
 change without migrating anything.
 
 ## Safety, sized for a family
 
 Everything from a phone is checked against a schema. Guessing room
-codes is limited. There are no PINs: whoever is in the family can sign in as anyone. Online, signing in
-on a new phone needs the family passphrase, and five wrong ones mean a minute's wait.
+codes is limited. There are no PINs: at home whoever is in the family can sign in as anyone. Online, signing in
+on a new phone needs the family passphrase, and five wrong ones mean a minute's wait. The phone keeps a
+token, never the passphrase, and signing out gives up both.
 A table's QR code and Share link replace it with a random key, good until that game starts. The family list
-is visible to anyone with the address, because picking your name from it is how you sign in.
+and the leaderboard are sent only to pages that gave the passphrase or are signed in, and not to guests.
+
+Online, a name with a phone that was used in the last 30 days is guarded (`isGuarded` in `hub.ts`). A new phone
+sends `signIn` with a random ticket and is refused with `askOwner`, while `knocks` tells the owner's page and the
+captain's. After `answerKnock` the phone signs in again with its ticket, which works once and for 10 minutes. It
+may have lost its connection in between, or, as the home screen app on an iPhone, been closed. Knocks are kept in
+memory only. The captain's ID is in the `meta` table, next to a salted hash of the passphrase that shows whether
+it was changed.
 
 ## Testing
 
-| Command                | What                                                                                                |
-| ---------------------- | --------------------------------------------------------------------------------------------------- |
-| `npm test`             | rules, worked examples, properties, privacy, bots, server; seconds                                  |
-| `npm run test:browser` | several phones, two engines, a killed server, plain http on the LAN; about 10 minutes               |
-| `npm run stress`       | 10,000 bot games with every action checked; about 10 minutes                                        |
-| `npm run bench`        | bot win rates                                                                                       |
-| `npm run screens`      | photographs every screen at 7 sizes into `.cache/screens` and checks for overflow and small targets |
+| Command                | What                                                                                                                    |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `npm test`             | rules, worked examples, properties, privacy, bots, server; seconds                                                      |
+| `npm run test:browser` | several phones, two engines, a killed server, plain http on the LAN; about 15 minutes                                   |
+| `npm run stress`       | 10,000 bot games with every action checked; about 10 minutes                                                            |
+| `npm run bench`        | bot win rates                                                                                                           |
+| `npm run screens`      | photographs every screen at 10 sizes, phone to desktop, into `.cache/screens` and checks for overflow and small targets |
 
 In development, `/gallery` shows all art and `/scene` shows single screens in fixed states.

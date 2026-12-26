@@ -271,7 +271,10 @@ export function Podium({
               Play again
             </Button>
           ) : (
-            <p className="hint">{room.seats[room.host]?.name} can start another game.</p>
+            <p className="hint">
+              {room.seats[room.host]?.name}{' '}
+              {room.seats[room.host]?.present ? 'can start another game.' : 'is away right now.'}
+            </p>
           )}
         </div>
       </section>

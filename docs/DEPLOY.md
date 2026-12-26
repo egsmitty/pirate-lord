@@ -46,12 +46,15 @@ You make the account; everything else is commands in this folder.
 
    Fly warns that one volume isn't a backup. That's true; see "Backups".
 
-4. Choose the family passphrase. It is asked once on each phone, when someone signs in
-   there. Without it the server refuses to start.
+4. Choose the family passphrase. It is asked whenever someone signs in on a phone; after
+   that the phone stays signed in. Without it the server refuses to start.
 
    ```
    fly secrets set FAMILY_PASSPHRASE="something only we know"
    ```
+
+   Put the name of your own profile after `CAPTAIN` in `fly.toml`, and make that profile first: the captain can
+   let people in and manage the crew.
 
 5. Launch, with exactly one machine, because the game lives in one place:
 
@@ -62,8 +65,21 @@ You make the account; everything else is commands in this folder.
 6. Open the address, make a profile and start a table. Send the family the link and the passphrase,
    or let them scan the table's QR code, which lets them in without it until the game starts.
 
-**Updating:** `fly deploy --ha=false` again. Games in progress carry on; phones reconnect and reload
+**Updating:** `fly deploy --ha=false` again. Or, if the app was made from GitHub on Fly's website: push to
+`main`, then press "Deploy app" on the app's page there. Pushing alone changes nothing online. Games in progress carry on; phones reconnect and reload
 by themselves.
+
+**A friend for one evening** scans the table's QR code or gets its link, and ticks "Just a guest". They need
+no passphrase and don't end up on your list. **Another family** that wants its own names and leaderboard needs
+an app of its own: the same steps with another name and passphrase.
+
+## Lost phones
+
+- **Somebody's:** they tap their name on the new phone and the captain gets the question, or the captain signs
+  them out first under "Customize profile", "Manage the crew".
+- **The captain's only one:** set a new passphrase, on the app's page under "Secrets" or with the command of
+  step 4, and deploy. That signs the captain out everywhere. Then sign in as the captain at once, before
+  you tell anyone the new passphrase. Everybody else stays signed in.
 
 ## Looking after it
 
