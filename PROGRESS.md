@@ -15,6 +15,9 @@ All seven milestones are built. Checked on 24 December 2026:
   bidding, the host sets the speed, every special card and every winning card has its own antics, shared
   links lead to a new profile, five to eight players sit in one row, and the Pirate Lord captures only
   Pirates played before him.
+- Then: tablets and computers show the game enlarged, a banner says when it is your turn, you sit in the
+  row of players, nothing can be picked between tricks, and only whoever made the table is host. A card
+  led right after winning no longer flies off with the old trick.
 - Benchmarks, 1,000 games each, measured before that last rule change; every target met:
 
 ```

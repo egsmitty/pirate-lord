@@ -18,14 +18,17 @@ export function Hand({
   landscape,
   dealKey,
   lifted,
+  locked,
   onLift,
   onPlay,
   onBlocked,
 }: {
   cards: readonly Card[];
   blocked: readonly Card[];
-  /** It's my turn (or I lead as soon as the table is cleared). */
+  /** It's my turn. */
   active: boolean;
+  /** Between tricks and rounds nothing can be picked, so no tap can land in the wrong moment. */
+  locked: boolean;
   screen: Size;
   landscape: boolean;
   /** Changes with every deal, to play the dealing animation once. */
@@ -46,6 +49,7 @@ export function Hand({
   }, [dealKey]);
 
   const tryPlay = (card: Card) => {
+    if (locked) return;
     if (blocked.includes(card)) return onBlocked();
     // The Tigress always asks first; her two buttons are on screen while she is lifted.
     if (!active || info(card).kind === 'tigress') return onLift(card);
@@ -53,6 +57,7 @@ export function Hand({
   };
   const tap = (card: Card) => {
     if (swiped.current) return void (swiped.current = false);
+    if (locked) return;
     if (blocked.includes(card)) return onBlocked();
     if (lifted !== card) return onLift(card);
     if (active) tryPlay(card);
@@ -61,7 +66,10 @@ export function Hand({
 
   const tigress = lifted !== null && info(lifted).kind === 'tigress' && cards.includes(lifted);
   return (
-    <div className={`hand ${active ? 'active' : ''}`} style={{ height: layout.height }}>
+    <div
+      className={`hand ${active ? 'active' : ''} ${locked ? 'locked' : ''}`}
+      style={{ height: layout.height }}
+    >
       {tigress && active && !blocked.includes(lifted) && (
         <div className="declare" role="group" aria-label="Play the Tigress">
           <button type="button" className="button danger" onClick={() => onPlay(lifted, 'pirate')}>

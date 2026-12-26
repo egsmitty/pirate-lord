@@ -43,6 +43,26 @@ export function refuseZoom(): void {
     document.addEventListener(type, (event) => event.preventDefault(), { passive: false });
 }
 
+/** How much to enlarge the game. Phones get 1; a tablet or a computer shows one big phone. */
+export function scaleFor({ width, height }: Size): number {
+  const scale =
+    width > height ? Math.min(width / 780, height / 410) : Math.min(width / 430, height / 700);
+  // The biggest phones are close to that size, and are left alone.
+  return scale < 1.12 ? 1 : Math.round(scale * 100) / 100;
+}
+
+export function fitScreen(): void {
+  const fit = () => {
+    // A keyboard on the screen takes away height, but must not shrink what is being typed in.
+    if (document.activeElement instanceof HTMLInputElement) return;
+    const { innerWidth: width, innerHeight: height } = window;
+    document.documentElement.style.setProperty('--scale', String(scaleFor({ width, height })));
+  };
+  fit();
+  window.addEventListener('resize', fit);
+  document.addEventListener('focusout', () => setTimeout(fit, 300));
+}
+
 export interface Size {
   width: number;
   height: number;

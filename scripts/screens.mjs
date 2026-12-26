@@ -8,9 +8,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
 
-const SIZES = ['360x550', '375x629', '390x664', '412x839', '667x320', '750x342', '863x360'];
+const SIZES = [
+  '360x550',
+  '375x629',
+  '390x664',
+  '412x839',
+  '667x320',
+  '750x342',
+  '863x360',
+  '820x1106',
+  '1180x746',
+  '1440x800',
+];
 const SCENES =
-  'lobby lobby8 lobbyguest bid1 bid10 bid2 reveal2 reveal4 reveal8 lord specials captured parrotwin jollywin invited landed broke chatter6 chatter8 play4 play5 play8 play6 play7 ghost tigress waiting won8 won4 scorecard scorewait revealwait scorecard8 sheet8 last rules howto menu podium leaderboard'.split(
+  'lobby lobby8 lobbyguest bid1 bid10 bid2 reveal2 reveal4 reveal8 lord specials captured parrotwin jollywin invited leadagain yourturn ontarget landed broke chatter6 chatter8 play4 play5 play8 play6 play7 ghost tigress waiting won8 won4 scorecard scorewait revealwait scorecard8 sheet8 last rules howto menu podium leaderboard'.split(
     ' ',
   );
 /** Screens outside the table, reached through the real app and a real server. */
@@ -119,7 +130,11 @@ for (const size of sizes) {
         ? 6300
         : scene.startsWith('won') || scene.endsWith('win')
           ? 900
-          : 1300,
+          : scene === 'yourturn'
+            ? 650
+            : scene === 'leadagain'
+              ? 2800
+              : 1300,
     );
     await page.screenshot({ path: `.cache/screens/${scene}-${size}.png` });
     const found = await page.evaluate(() => {
@@ -150,6 +165,9 @@ for (const size of sizes) {
       for (const el of document.querySelectorAll('button:not(.hand-card)'))
         if (shown(el) && el.scrollWidth > el.clientWidth + 1)
           seen.push(`spills out ${name(el)} ${el.scrollWidth}>${el.clientWidth}`);
+      for (const el of document.querySelectorAll('.phase-playing [data-played]'))
+        if (Number(window.getComputedStyle(el).opacity) < 0.9)
+          seen.push(`played but not to be seen: card ${el.dataset.played}`);
       for (const el of document.querySelectorAll('.bid'))
         if (el.scrollHeight > el.clientHeight + 1)
           seen.push(`too tall ${name(el)} ${el.scrollHeight}>${el.clientHeight}`);

@@ -24,7 +24,6 @@ const TIMINGS = {
   sweep: 30,
   nextRound: 30_000,
   handOver: 1500,
-  hostGrace: 1000,
 };
 
 /** The built server in its own process with its own database, so that it can really be killed. */
@@ -168,7 +167,13 @@ export class Phone {
   }
 
   /** What the screen says about the game, read in one go so that it belongs together. */
-  read() {
+  async read() {
+    const now = await this.look();
+    if (now.lost) this.errors.push(`${this.name}: a card on the table can't be seen: ${now.lost}`);
+    return now;
+  }
+
+  private look() {
     return this.page.evaluate(() => {
       const text = (query: string) => document.querySelector(query)?.textContent ?? '';
       return {
@@ -177,6 +182,13 @@ export class Phone {
         cards: [...document.querySelectorAll('[data-card]')].map((it) =>
           Number((it as HTMLElement).dataset.card),
         ),
+        // A card flying to its winner fades, but only once the trick is over.
+        lost: document.querySelector('.phase-playing')
+          ? [...document.querySelectorAll<HTMLElement>('[data-played]')]
+              .filter((it) => Number(getComputedStyle(it).opacity) < 0.9)
+              .map((it) => it.dataset.played)
+              .join()
+          : '',
         show: document.querySelector('.show') !== null,
         canStart: document.querySelector('.begin .main:not(:disabled)') !== null,
         // Nothing can be played while a big moment covers the hand.

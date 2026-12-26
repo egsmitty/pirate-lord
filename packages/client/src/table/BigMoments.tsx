@@ -37,6 +37,8 @@ function Stage({
 
 const wait = (seconds: number): CSSProperties => ({ animationDelay: `${seconds}s` });
 
+/** The button can't be tapped right away: a quick second tap on the coins was not meant for it. */
+const WAKE = 500;
 /** When the last coin has turned over and the compass is still, in milliseconds. */
 const SETTLED = 5600;
 
@@ -53,6 +55,12 @@ export function Reveal({ room, onStart }: { room: RoomSnapshot; onStart: () => v
     const timer = setTimeout(() => setSettled(true), SETTLED);
     return () => clearTimeout(timer);
   }, []);
+  const [awake, setAwake] = useState(false);
+  useEffect(() => {
+    if (!settled) return;
+    const timer = setTimeout(() => setAwake(true), WAKE);
+    return () => clearTimeout(timer);
+  }, [settled]);
   /** A tap turns all the coins over at once; it never starts the round. */
   const settle = () => {
     setSettled(true);
@@ -121,7 +129,7 @@ export function Reveal({ room, onStart }: { room: RoomSnapshot; onStart: () => v
           <span>{bidSum(sum, view.dealt)}</span>
         </p>
         {settled && (
-          <div className="begin">
+          <div className="begin" style={awake ? undefined : { pointerEvents: 'none' }}>
             <Button kind="main" disabled={ready} onClick={onStart}>
               {ready ? (
                 <span className="wait-for">

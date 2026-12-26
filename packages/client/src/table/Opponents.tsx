@@ -6,7 +6,10 @@ import { total } from '../app/words';
 import { faceOf, Portrait } from '../art/Portrait';
 import type { Speech } from './speech';
 
-/** Everyone else, in playing order from my left, and what they have to say. */
+/**
+ * Everyone in playing order, from my left round to me, and what they have to say. I am in it too, so
+ * that the turn can be followed all the way round.
+ */
 export function Opponents({
   room,
   landscape,
@@ -17,29 +20,32 @@ export function Opponents({
   speech: Speech | null;
 }) {
   const view = room.view!;
-  const others = Array.from({ length: view.seats - 1 }, (_, i) => (view.me + 1 + i) % view.seats);
-  if (view.seats === 2) others.push(GHOST);
+  const crew = Array.from({ length: view.seats - 1 }, (_, i) => (view.me + 1 + i) % view.seats);
+  if (view.seats === 2) crew.push(GHOST);
+  crew.push(view.me);
+  const next = view.phase === 'playing' ? view.order[view.trick.length + 1] : undefined;
   /** `spot` says which way a bubble has room to grow. */
   const chip = (seat: number, spot: string) => (
     <Chip
       key={seat}
       room={room}
       seat={seat}
+      next={seat === next}
       spot={spot}
       says={landscape && speech?.seat === seat ? speech.text : null}
     />
   );
   if (!landscape) {
-    const count = others.length;
+    const count = crew.length;
     // It sits above everybody, over the title bar, and points down at the speaker.
-    const place = speech ? others.indexOf(speech.seat) : -1;
+    const place = speech ? crew.indexOf(speech.seat) : -1;
     return (
       <section
-        className={`opponents ${count > 3 ? 'tiles' : ''}`}
+        className={`opponents ${count > 3 ? 'tiles' : ''} ${count > 7 ? 'full' : ''}`}
         style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}
-        aria-label="Other players"
+        aria-label="Players"
       >
-        {others.map((seat) => chip(seat, ''))}
+        {crew.map((seat) => chip(seat, ''))}
         {speech && place >= 0 && (
           <q
             className="speech"
@@ -53,16 +59,16 @@ export function Opponents({
     );
   }
   // Clockwise: up the left rail, then down the right one.
-  const half = Math.ceil(others.length / 2);
+  const half = Math.ceil(crew.length / 2);
   const rail = (seats: number[]) =>
     seats.map((seat, i) => chip(seat, i > 0 && i >= seats.length / 2 ? 'low' : ''));
   return (
     <>
       <section className="rail left" aria-label="Players on the left">
-        {rail(others.slice(0, half).reverse())}
+        {rail(crew.slice(0, half).reverse())}
       </section>
       <section className="rail right" aria-label="Players on the right">
-        {rail(others.slice(half))}
+        {rail(crew.slice(half))}
       </section>
     </>
   );
@@ -76,11 +82,14 @@ const chipName = (room: RoomSnapshot, seat: number): string => {
 function Chip({
   room,
   seat,
+  next,
   spot,
   says,
 }: {
   room: RoomSnapshot;
   seat: number;
+  /** Plays right after whoever has the turn. */
+  next: boolean;
   spot: string;
   says: string | null;
 }) {
@@ -88,20 +97,24 @@ function Chip({
   const it = room.seats[seat];
   const turn = view.turn === seat;
   const took = view.took[seat] ?? 0;
+  const mine = seat === view.me;
+  const played = view.phase === 'playing' && view.trick.some((play) => play.seat === seat);
+  const place = `${turn ? 'turn' : ''} ${played ? 'played-already' : ''}`;
   if (!it)
     return (
-      <div className={`chip ghost ${turn ? 'turn' : ''}`} data-seat={seat}>
+      <div className={`chip ghost ${place}`} data-seat={seat}>
         <Portrait face={{ kind: 'ghost' }} />
         <span className="chip-name">{STRINGS.ghost}</span>
         <span className="chip-facts">Took {took}</span>
+        {next && <em className="next">Next</em>}
       </div>
     );
   const bid = view.bids[seat];
   const bidding = view.phase === 'bidding';
   const state = !it.present && it.kind === 'person' && !it.standIn ? 'away' : '';
-  const name = chipName(room, seat);
+  const name = mine ? 'You' : chipName(room, seat);
   return (
-    <div className={`chip ${turn ? 'turn' : ''} ${state} ${spot}`} data-seat={seat}>
+    <div className={`chip ${place} ${mine ? 'mine' : ''} ${state} ${spot}`} data-seat={seat}>
       <Portrait face={faceOf(it)} />
       {!bidding && bid !== null && bid !== undefined && (
         <b
@@ -134,6 +147,7 @@ function Chip({
         )}
         <span aria-label={`${total(view.totals[seat]!)} points`}>{total(view.totals[seat]!)}</span>
       </span>
+      {next && <em className="next">Next</em>}
       {bidding && view.order[0] === seat && <em className="goes-first">1st</em>}
       {state === 'away' && <em>Away</em>}
       {it.kind === 'person' && it.standIn && <em className="mate">Mate</em>}

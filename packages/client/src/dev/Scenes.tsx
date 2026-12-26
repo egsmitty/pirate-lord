@@ -1,3 +1,4 @@
+import { useEffect, useMemo, useState } from 'react';
 import {
   applyAction,
   bonusInTrick,
@@ -200,6 +201,28 @@ const scenes: Record<string, () => React.ReactNode> = {
       />
     </main>
   ),
+  leadagain: () => <LeadAgain />,
+  ontarget: () =>
+    table(
+      room(
+        find(
+          6,
+          inRound(
+            8,
+            (s) =>
+              s.phase === 'playing' &&
+              s.trick.length === 1 &&
+              turnOf(s) !== 0 &&
+              s.trick[0]!.seat !== 0 &&
+              s.bids[0]! > 0 &&
+              s.bids[0] === s.tricks.filter((it) => it.winner === 0).length,
+          ),
+          () => true,
+        ),
+        6,
+      ),
+    ),
+  yourturn: () => table(room(find(6, inRound(7, myTurn(2)), blocked), 6)),
   landed: () => tookTrick(4, (s) => mineNow(s) && wonBy(s) === s.bids[0]),
   broke: () => tookTrick(8, (s) => mineNow(s) && wonBy(s) === s.bids[0]! + 1),
   chatter6: () => waitingWith(6),
@@ -353,6 +376,25 @@ const Antics = () => (
     ))}
   </div>
 );
+/** The winner's next card arrives while the finished trick is still flying to them. */
+function LeadAgain() {
+  const [led, setLed] = useState(false);
+  const [over, after] = useMemo(() => {
+    const won = find(
+      4,
+      inRound(6, (s) => s.phase === 'trickEnd'),
+      mineNow,
+    );
+    const swept = applyAction(won, { type: 'sweep' });
+    const card = legalPlays([], swept.hands[0]!).find((it) => info(it).kind === 'number')!;
+    return [won, applyAction(swept, { type: 'play', seat: 0, card })];
+  }, []);
+  useEffect(() => {
+    const timer = setTimeout(() => setLed(true), 200);
+    return () => clearTimeout(timer);
+  }, []);
+  return table(room(led ? after : over, 4, { seq: led ? 2 : 1, speed: 'quick' }));
+}
 const mineNow = (state: GameState) => state.tricks.at(-1)!.winner === 0;
 const tookTrick = (seats: number, wanted: (state: GameState) => boolean) =>
   table(

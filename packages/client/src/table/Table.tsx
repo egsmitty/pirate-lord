@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { hasGhost, info, type Card, type Declared } from '@pirate/engine';
 import type { GameMove, RoomSnapshot, Speed } from '@pirate/server/protocol';
 import { buzz, useSize } from '../app/device';
@@ -13,7 +13,7 @@ import { Opponents } from './Opponents';
 import { seatName } from './names';
 import { Podium, RoundCard, ScoreSheet } from './Scores';
 import { isFlying, sentNow, type Sent } from './sent';
-import { useShow } from './show';
+import { anticsIn, useShow } from './show';
 import { useSpeech } from './speech';
 import { LastTrick, Trick } from './Trick';
 
@@ -68,9 +68,10 @@ export function Table({
 
   const last = view.tricks.at(-1);
   const leadsNext = view.phase === 'trickEnd' && last?.winner === view.me && view.hand.length > 0;
-  const waitingForMe = view.phase === 'playing' && view.turn === view.me;
+  const locked = view.phase !== 'playing' || room.starting;
+  const waitingForMe = !locked && view.turn === view.me;
   const flying = isFlying(sent, room);
-  const active = (waitingForMe || leadsNext) && !flying;
+  const active = waitingForMe && !flying;
   const hand = flying ? view.hand.filter((card) => card !== sent?.card) : view.hand;
 
   const myBid = view.bids[view.me] ?? 0;
@@ -88,18 +89,20 @@ export function Table({
           : mood === 'broke'
             ? 'Overboard! 1 too many'
             : leadsNext
-              ? 'You take it. Lead on!'
+              ? 'You take it. You lead next!'
               : 'You take the trick!';
-  const played = view.trick.some((play) => play.seat === view.me);
+  /** How many still play before me in this trick. */
+  const before = view.order.indexOf(view.me) - view.trick.length;
 
   const turnKey = waitingForMe ? `${view.round}-${view.tricks.length}` : '';
   useEffect(() => {
     if (turnKey) buzz();
   }, [turnKey]);
-  // A lifted card that has gone, or may no longer be played, goes back down.
+  // A lifted card that has gone, or may no longer be played, goes back down. So do all between tricks.
   useEffect(() => {
+    if (locked) return setLifted(null);
     setLifted((card) => (card !== null && view.hand.includes(card) ? card : null));
-  }, [view.hand]);
+  }, [view.hand, locked]);
 
   const play = async (card: Card, as?: Declared) => {
     setLifted(null);
@@ -143,6 +146,8 @@ export function Table({
   const revealed = view.phase !== 'bidding' && view.phase !== 'dealing';
   const mine = view.bids[view.me];
   const absent = room.seats.findIndex((seat) => seat.canHandOver);
+  const host = room.seats[room.host];
+  const hostGone = host?.kind === 'person' && (host.standIn || host.canHandOver);
   return (
     <>
       <div
@@ -188,7 +193,7 @@ export function Table({
           ) : (
             <Trick room={room} />
           )}
-          {absent >= 0 && room.host === room.me && (
+          {absent >= 0 && (room.host === room.me || hostGone) && (
             <button type="button" className="hand-over" onClick={() => actions.handOver(absent)}>
               {room.seats[absent]!.name} is away. <b>Let a First Mate play</b>
             </button>
@@ -196,33 +201,40 @@ export function Table({
         </div>
 
         <TurnStrip
-          active={waitingForMe && !flying}
+          active={active}
           text={
             news !== null
               ? news
               : lifted !== null && active
                 ? info(lifted).kind === 'tigress'
                   ? 'Pirate or Escape?'
-                  : 'Tap again or swipe up to play'
+                  : 'Tap again to play'
                 : view.led
                   ? `Your turn: ${view.blocked.length ? `follow ${suitName(view.led)}` : 'play any card'}`
                   : view.trick.length
                     ? 'Your turn: play any card'
                     : 'Your turn: you lead'
           }
-          idle={leadsNext}
           why={news !== null && last ? whyWon(last.plays) : null}
           mood={mood}
           bid={mine ?? null}
           took={view.took[view.me] ?? 0}
           score={view.totals[view.me] ?? 0}
           bidding={!revealed}
+          queue={
+            locked || flying || before < 0
+              ? 'You’ve played'
+              : before === 1
+                ? 'You’re next!'
+                : `${before} before you`
+          }
         />
 
         <Hand
           cards={hand}
-          blocked={leadsNext || played ? [] : view.blocked}
+          blocked={locked || before < 0 ? [] : view.blocked}
           active={active}
+          locked={locked}
           screen={screen}
           landscape={landscape}
           dealKey={`${room.gameId}-${view.round}`}
@@ -245,6 +257,17 @@ export function Table({
           />
         )}
       </div>
+      {active && show === null && !shield && (
+        <div
+          className="your-turn"
+          key={turnKey}
+          // A Pirate finishes his move first.
+          style={{ '--after': `${anticsIn(room)}ms` } as CSSProperties}
+          aria-hidden
+        >
+          <p>{view.trick.length ? 'Your turn!' : 'You lead!'}</p>
+        </div>
+      )}
       {show === 'reveal' && (
         <Reveal key={view.round} room={room} onStart={() => actions.startRound(view.round)} />
       )}
@@ -258,7 +281,6 @@ export function Table({
 /** My own numbers, or the brass banner that says it's my turn. */
 function TurnStrip({
   active,
-  idle,
   why,
   mood,
   text,
@@ -266,9 +288,9 @@ function TurnStrip({
   took,
   score,
   bidding,
+  queue,
 }: {
   active: boolean;
-  idle: boolean;
   /** When `text` tells who took the trick: the rule that decided it. */
   why: string | null;
   mood: string;
@@ -277,14 +299,13 @@ function TurnStrip({
   took: number;
   score: number;
   bidding: boolean;
+  /** How long until it's my turn, in people. */
+  queue: string;
 }) {
-  const says = active || idle || why !== null;
+  const says = active || why !== null;
   const state = bid === null ? '' : took === bid ? 'made' : took > bid ? 'bust' : '';
   return (
-    <p
-      className={`strip-me ${active || idle ? 'on' : ''} ${says ? 'says' : ''} ${mood}`}
-      role="status"
-    >
+    <p className={`strip-me ${active ? 'on' : ''} ${says ? 'says' : ''} ${mood}`} role="status">
       {says ? (
         <strong>{text}</strong>
       ) : (
@@ -300,11 +321,14 @@ function TurnStrip({
         bid !== null &&
         !bidding && <span className={`needs ${state}`}>{stillNeeds(bid, took)}</span>
       )}
-      {!says && (
-        <span>
-          Score <b>{total(score)}</b>
-        </span>
-      )}
+      {!says &&
+        (bidding ? (
+          <span>
+            Score <b>{total(score)}</b>
+          </span>
+        ) : (
+          <span className="queue">{queue}</span>
+        ))}
     </p>
   );
 }

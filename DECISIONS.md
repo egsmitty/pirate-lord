@@ -2,12 +2,16 @@
 
 You may want to change these:
 
-- An explicit "Leave" passes the host role on at once; a dropped connection does after 10 seconds.
+- Whoever made the table is its host for good, and only they start, end or repeat a game. The hat moves
+  only if they leave the lobby. If the host is away for a minute, anyone may put in a First Mate.
 - "Play vs bots" opens a lobby with three Deckhands, so level and crew can still be changed.
-- "Play again" returns everyone to the lobby with the same crew; anyone may tap it.
+- "Play again" returns everyone to the lobby with the same crew; the host taps it.
 - A locked phone counts as away.
 - A First Mate standing in plays silently. The person gets the seat back just by returning.
-- The winner of a trick may lead the next one before the old one is swept away.
+- Between tricks and while bidding no card can be picked, so an early tap never lands in the wrong moment.
+- I sit in the row of players too, always last, so the turn can be followed all the way round. A banner
+  crosses the screen when it is my turn; taps go through it.
+- Tablets and computers show the phone game enlarged as a whole (`scaleFor` in `device.ts`).
 - A result is recorded as soon as round 10 is scored.
 - Statistics leave out rounds a bot bid for you, and games where it bid more than two.
 - No PINs, although the spec has them: the family asked. Tap your name and you're in; online, each phone

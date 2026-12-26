@@ -10,6 +10,7 @@ import {
   type RoomSnapshot,
 } from '@pirate/server/protocol';
 import { bidSum, stillNeeds, verdict, whyWon } from '../src/app/words';
+import { scaleFor } from '../src/app/device';
 import { Playback } from '../src/app/playback';
 import { fitCircle, HUB, SEAT } from '../src/table/layout';
 import { CARD_RATIO, fitTrick, LABEL, layHand, LIFT } from '../src/table/layout';
@@ -27,6 +28,29 @@ const LANDSCAPE = [
   [863, 360],
 ] as const;
 const COUNTS = Array.from({ length: 10 }, (_, i) => i + 1);
+
+describe('the size of the screen', () => {
+  it.each([...PORTRAIT, ...LANDSCAPE, [430, 740] as const, [932, 430] as const])(
+    'leaves a phone alone: %i x %i',
+    (width, height) => {
+      expect(scaleFor({ width, height })).toBe(1);
+    },
+  );
+  it.each([
+    [744, 1053], // iPad mini
+    [820, 1106], // iPad
+    [1180, 746],
+    [1024, 1292], // iPad Pro
+    [1366, 950],
+    [1440, 800],
+    [2560, 1300],
+  ])('fills %i x %i with one big phone', (width, height) => {
+    const scale = scaleFor({ width, height });
+    expect(scale).toBeGreaterThan(1.4);
+    expect(width / scale).toBeGreaterThan(width > height ? 779 - 5 : 425);
+    expect(height / scale).toBeGreaterThan(width > height ? 405 : 695);
+  });
+});
 
 describe('the hand', () => {
   it.each([...PORTRAIT, ...LANDSCAPE])('fits %i x %i and leaves 44 px of every card', (w, h) => {

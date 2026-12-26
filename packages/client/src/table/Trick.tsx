@@ -31,6 +31,9 @@ export function Trick({ room }: { room: RoomSnapshot }) {
   useLayoutEffect(() => {
     const area = ref.current;
     if (!area || calm()) return;
+    /** The page may be enlarged; distances inside it are not. */
+    const scale = area.getBoundingClientRect().width / area.offsetWidth || 1;
+    const way = (from: number, to: number) => `${(to - from) / scale}px`;
     const key = (play: Play) => `${view.round}-${view.tricks.length - (over ? 1 : 0)}-${play.card}`;
     for (const play of view.trick) {
       if (shown.current.has(key(play))) continue;
@@ -41,7 +44,7 @@ export function Trick({ room }: { room: RoomSnapshot }) {
       const [a, b] = [middle(from), middle(card.getBoundingClientRect())];
       card.animate(
         [
-          { transform: `translate(${a.x - b.x}px, ${a.y - b.y}px) scale(.7)` },
+          { transform: `translate(${way(b.x, a.x)}, ${way(b.y, a.y)}) scale(.7)` },
           { transform: 'none' },
         ],
         { duration: 450, easing: 'ease-out' },
@@ -55,7 +58,7 @@ export function Trick({ room }: { room: RoomSnapshot }) {
       card.animate(
         [
           { transform: 'none', opacity: 1 },
-          { transform: `translate(${b.x - a.x}px, ${b.y - a.y}px) scale(.35)`, opacity: 0.2 },
+          { transform: `translate(${way(a.x, b.x)}, ${way(a.y, b.y)}) scale(.35)`, opacity: 0.2 },
         ],
         {
           delay: late + trickHold(view.round, room.speed),
@@ -76,7 +79,7 @@ export function Trick({ room }: { room: RoomSnapshot }) {
           return (
             <li
               key={seat}
-              className={`${best ? 'best' : ''} ${over && best ? 'won' : ''}`}
+              className={`${best ? 'best' : ''} ${over && best ? 'won' : ''} ${view.turn === seat && !play ? 'now' : ''}`}
               style={
                 {
                   '--late': `${late + 150}ms`,
@@ -87,7 +90,10 @@ export function Trick({ room }: { room: RoomSnapshot }) {
             >
               <div className="slot" style={{ width: cardWidth, height: (cardWidth * 90) / 64 }}>
                 {play && (
+                  // A new element for every card: the last one here may still be flying to its winner,
+                  // and would take this one along.
                   <PlayedCard
+                    key={play.card}
                     play={play}
                     landing
                     captured={captured.includes(play) ? late + 300 : null}

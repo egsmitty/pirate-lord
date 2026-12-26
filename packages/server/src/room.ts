@@ -191,25 +191,18 @@ export class Room {
     if (this.people().length === 0) return this.drop();
     // A locked phone may still come back to the podium.
     if (this.finished && this.people().every((id) => this.left.has(id))) return this.drop();
-    if (this.record.hostId === profileId) this.passHat();
+    // Only whoever gives up the seat gives up the hat. In a game they are still the host on return.
+    if (this.seatOf(this.record.hostId) < 0) this.passHat();
     this.save();
     this.publish();
     this.arm();
   }
 
-  /** Makes the next present person clockwise the host. */
-  private passHat(): boolean {
-    const { seats, hostId } = this.record;
-    const from = Math.max(0, this.seatOf(hostId));
-    for (let i = 0; i < seats.length; i++) {
-      const seat = seats[(from + i) % seats.length]!;
-      if (seat.kind !== 'person' || seat.profileId === hostId || !this.isPresent(seat)) continue;
-      this.record.hostId = seat.profileId;
-      return true;
-    }
-    // Nobody is here. A lobby whose host left still needs an owner for when someone returns.
-    if (this.seatOf(hostId) < 0) this.record.hostId = this.people()[0]!;
-    return false;
+  /** The host has left the lobby for good: somebody who is still here takes over. */
+  private passHat(): void {
+    const here = this.record.seats.find((seat) => seat.kind === 'person' && this.isPresent(seat));
+    // With nobody here the lobby still needs an owner for when someone returns.
+    this.record.hostId = here?.kind === 'person' ? here.profileId : this.people()[0]!;
   }
 
   // --- The lobby
@@ -277,8 +270,9 @@ export class Room {
   }
 
   /** Back to the lobby with the same crew. */
-  playAgain(): void {
-    if (!this.finished) return; // Someone else tapped it first.
+  playAgain(profileId: string): void {
+    this.needHost(profileId);
+    if (!this.finished) return; // A second tap.
     const { gameId } = this.record;
     this.state = null;
     this.record.gameId = null;
@@ -300,7 +294,8 @@ export class Room {
   }
 
   handOver(profileId: string, seatNumber: number): void {
-    this.needHost(profileId);
+    // With the host away as well, the table must not be stuck.
+    if (!this.hostIsGone()) this.needHost(profileId);
     const seat = this.record.seats[seatNumber];
     if (seat?.kind !== 'person' || !this.mayHandOver(seat))
       throw new Refused('notAllowed', 'They need to be away for a minute first.');
@@ -308,6 +303,11 @@ export class Room {
     this.save();
     this.publish();
     this.arm();
+  }
+
+  private hostIsGone(): boolean {
+    const host = this.record.seats[this.seatOf(this.record.hostId)];
+    return host?.kind === 'person' && (host.standIn || this.mayHandOver(host));
   }
 
   private mayHandOver(seat: Seat): boolean {
@@ -559,25 +559,18 @@ export class Room {
     if (this.showLeft() === 0) this.arm();
   }
 
-  /** Wakes up when somebody has been away long enough to change what the host can do. */
+  /** Wakes up when somebody has been away long enough for a First Mate to take over. */
   private armWatch(): void {
     if (this.watch) clearTimeout(this.watch);
     this.watch = null;
     if (this.dropped || this.viewers.size === 0) return;
-    const { hostGrace, handOver } = this.world.timings;
+    const { handOver } = this.world.timings;
     const waits = this.people().flatMap((id) => {
       const since = this.awaySince.get(id);
       if (since === undefined) return [];
       const away = Date.now() - since;
-      const limits = id === this.record.hostId ? [hostGrace, handOver] : [handOver];
-      return limits.filter((limit) => limit > away).map((limit) => limit - away);
+      return away < handOver ? [handOver - away] : [];
     });
-    const host = this.awaySince.get(this.record.hostId);
-    if (host !== undefined && Date.now() - host >= hostGrace && this.passHat()) {
-      this.save();
-      this.publish();
-      return this.armWatch();
-    }
     if (waits.length)
       this.watch = setTimeout(
         () => {

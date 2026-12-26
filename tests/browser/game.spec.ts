@@ -35,7 +35,9 @@ test('two people and the Ghost, then play again', async ({ phone }) => {
   const { crew } = await setSail(phone, ['Ana', 'Ben']);
   await expect(crew[0]!.page.locator('.chip.ghost')).toBeVisible();
   await Promise.all(crew.map((it) => it.playUntil(nothing)));
-  await crew[1]!.button('Play again').tap();
+  // Only whoever made the table starts anything.
+  await expect(crew[1]!.page.getByText('Ana can start another game.')).toBeVisible();
+  await crew[0]!.button('Play again').tap();
   for (const { page } of crew) await expect(page.locator('.ship li')).toHaveCount(2);
 });
 
@@ -43,7 +45,7 @@ test('all bids at the same moment', async ({ phone }) => {
   const { crew } = await setSail(phone, ['Ana', 'Ben', 'Cleo', 'Dan']);
   for (const { page } of crew) {
     // Nobody sees a number before everybody has bid.
-    await expect(page.locator('.chip-facts', { hasText: 'Bidding' })).toHaveCount(3);
+    await expect(page.locator('.chip-facts', { hasText: 'Bidding' })).toHaveCount(4);
     await page.locator('.numbers').getByText('1', { exact: true }).tap();
   }
   await Promise.all(crew.map((it) => it.button('Lock it in').tap()));
@@ -53,8 +55,8 @@ test('all bids at the same moment', async ({ phone }) => {
       await expect(page.locator('.reveal .coin')).toHaveText(['1', '1', '1', '1']);
       await expect(page.locator('.course p')).toContainText('4 bid, only 1 to win');
       await expect(page.locator('.table-bar small')).toHaveText('4 bid, only 1 to win');
-      await expect(page.locator('.chip .shown')).toHaveText(['won 0', 'won 0', 'won 0']);
-      await expect(page.locator('.chip .coin')).toHaveText(['1', '1', '1']);
+      await expect(page.locator('.chip .shown')).toHaveText(['won 0', 'won 0', 'won 0', 'won 0']);
+      await expect(page.locator('.chip .coin')).toHaveText(['1', '1', '1', '1']);
     }),
   );
   const [ana, ...others] = crew as [Phone, ...Phone[]];
@@ -92,7 +94,8 @@ test('reload, rotate and a dropped line in the middle of a turn', async ({ phone
   const { crew } = await setSail(phone, ['Ana'], 3);
   const [ana] = crew as [Phone];
   await ana.playUntil(
-    (now) => now.round === 4 && now.playable.length > 1 && now.phase === 'playing',
+    // Some deals leave no choice all through a round.
+    (now) => now.round >= 4 && now.playable.length > 1 && now.phase === 'playing',
   );
   const before = await ana.read();
   const card = before.playable.find((it) => it !== 66)!;
@@ -179,27 +182,59 @@ test('the server is killed and started again', async ({ phone, server }) => {
   await Promise.all(crew.map((it) => it.playUntil((now) => now.round === 5)));
 });
 
-test('the host leaves: someone else takes over, and a mate can play on', async ({ phone }) => {
+test('the host leaves and stays host, and a mate can play on', async ({ phone }) => {
   const { crew } = await setSail(phone, ['Ana', 'Ben', 'Cleo']);
   const [ana, ben, cleo] = crew as [Phone, Phone, Phone];
   await ana.button('Menu').tap();
   await ana.button('Leave for now').tap();
   await expect(ana.button(/Continue/)).toBeVisible();
-  await ben.button('Menu').tap();
-  await expect(ben.button('End the game')).toBeVisible();
-  await ben.button('Close').tap();
   await ben.button(/Let a First Mate play/).tap();
   await expect(cleo.page.locator('.chip em.mate')).toBeVisible();
+  await ben.button('Menu').tap();
+  await expect(ben.page.getByText('Ana is the host.')).toBeVisible();
+  await expect(ben.button('End the game')).toBeHidden();
+  await ben.button('Close').tap();
   await Promise.all([ben, cleo].map((it) => it.playUntil((now) => now.round === 3)));
-  // Back again: the seat is Ana's at once.
+  // Back again: the seat is Ana's at once, and so is the hat.
   await ana.button(/Continue/).tap();
   await expect(ana.page.locator('.table')).toBeVisible();
   await expect(cleo.page.locator('.chip em.mate')).toBeHidden();
-  // Ben is still host and ends it, after confirming.
-  await ben.button('Menu').tap();
-  await ben.button('End the game').tap();
-  await ben.button('End it').tap();
+  await ana.button('Menu').tap();
+  await ana.button('End the game').tap();
+  await ana.button('End it').tap();
   for (const { page } of crew) await expect(page.locator('.home')).toBeVisible();
+});
+
+test('on an iPad the game fills the screen', async ({ phone }) => {
+  const ana = await phone('Ana');
+  await ana.page.setViewportSize({ width: 820, height: 1106 });
+  await ana.signUp();
+  await ana.button('Play vs bots').tap();
+  await ana.page.getByRole('radio', { name: 'Quick' }).tap();
+  await ana.button('Set sail!').tap();
+  await ana.playUntil((now) => now.round === 3 && now.playable.length > 0);
+  const card = (await ana.page.locator('.hand-card').first().boundingBox())!;
+  expect(card.width).toBeGreaterThan(110);
+  const table = (await ana.page.locator('.table').boundingBox())!;
+  expect(table.width).toBeCloseTo(820, -1);
+  expect(table.height).toBeCloseTo(1106, -1);
+  // Turned on its side in the middle of the game.
+  await ana.page.setViewportSize({ width: 1180, height: 746 });
+  await expect(ana.page.locator('.table.landscape')).toBeVisible();
+  await ana.playUntil((now) => now.round === 4);
+});
+
+test('nothing can be picked between tricks, and the turn is announced', async ({ phone }) => {
+  const { crew } = await setSail(phone, ['Ana'], 2);
+  const [ana] = crew as [Phone];
+  await ana.playUntil((now) => now.round === 2 && now.canBid);
+  // While bidding, cards are only to look at.
+  await ana.page.locator('.hand-card').first().tap();
+  await expect(ana.page.locator('.hand-card.lifted')).toHaveCount(0);
+  await ana.playUntil((now) => now.round === 2 && now.playable.length > 0);
+  await expect(ana.page.locator('.your-turn')).toHaveText(/Your turn!|You lead!/);
+  await expect(ana.page.locator('.chip.mine.turn')).toHaveText(/You/);
+  await expect(ana.page.locator('.trick .now')).toContainText('You');
 });
 
 test('a scanned link leads to the table after signing up', async ({ phone }) => {
@@ -317,6 +352,7 @@ test('taps on the bids never start the round or play a card', async ({ phone }) 
   const { crew } = await setSail(phone, ['Ana', 'Ben']);
   const [ana, ben] = crew as [Phone, Phone];
   const [card] = (await ana.read()).cards;
+  await expect(ana.page.locator('.hand-card.deal')).toHaveCount(0); // It has landed.
   const box = (await ana.page.locator(`[data-card="${card}"]`).boundingBox())!;
   const tap = () => ana.page.touchscreen.tap(box.x + box.width / 2, box.y + 20);
   await ana.bid(1);
@@ -324,8 +360,11 @@ test('taps on the bids never start the round or play a card', async ({ phone }) 
   await ben.bid(0);
   await expect(ana.page.locator('.reveal')).toBeVisible();
   await tap(); // All coins turn over at once.
-  await expect(ana.button('Start round')).toBeVisible();
-  await tap();
+  // Right where the button appears, faster than anyone could mean it.
+  const button = (await ana.button('Start round').boundingBox())!;
+  for (let i = 0; i < 2; i++)
+    await ana.page.touchscreen.tap(button.x + button.width / 2, button.y + button.height / 2);
+  await expect(ana.button('Start round')).toBeEnabled();
   await tap();
   await ana.page.waitForTimeout(400);
   await expect(ana.page.locator('.reveal')).toBeVisible();

@@ -232,7 +232,7 @@ export class Hub {
         room.endGame(me.id);
         return null;
       case 'playAgain':
-        room.playAgain();
+        room.playAgain(me.id);
         return null;
     }
   }

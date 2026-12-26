@@ -5,9 +5,20 @@
   -webkit-tap-highlight-color: transparent;
 }
 html,
-body,
-#root {
+body {
   height: 100%;
+}
+/* Drawn for phones, and enlarged as a whole on tablets and computers: see `fitScreen` in device.ts.
+   Inside, `cqw` and `cqh` are what `vw` and `vh` would be on the phone it pretends to be. */
+#root {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(100% / var(--scale, 1));
+  height: calc(100% / var(--scale, 1));
+  container-type: size;
+  transform: scale(var(--scale, 1));
+  transform-origin: 0 0;
 }
 body {
   overflow: hidden;
@@ -202,12 +213,12 @@ h3 {
 }
 .title svg {
   animation: sway 5s ease-in-out infinite alternate;
-  width: clamp(84px, 21vh, 150px);
+  width: clamp(84px, 21cqh, 150px);
 }
 .title h1 {
   margin-top: -6px;
   color: var(--brass);
-  font-size: clamp(46px, 13vw, 64px);
+  font-size: clamp(46px, 13cqw, 64px);
   text-shadow:
     0 3px 0 var(--ink),
     2px 0 0 var(--ink),
@@ -362,7 +373,7 @@ h3 {
   left: 50%;
   z-index: 50;
   width: max-content;
-  max-width: calc(100vw - 32px);
+  max-width: calc(100cqw - 32px);
   padding: 9px 16px;
   border: 2.4px solid var(--ink);
   border-radius: 12px;
@@ -911,7 +922,7 @@ h3 {
 }
 .bar h1 {
   color: var(--brass);
-  font-size: clamp(30px, 9vw, 40px);
+  font-size: clamp(30px, 9cqw, 40px);
   text-align: center;
   text-shadow: 0 3px 0 var(--ink);
 }
@@ -1208,6 +1219,20 @@ h3 {
   background: var(--brass);
   color: var(--ink);
 }
+.chip .next {
+  right: -3px;
+  left: auto;
+  padding: 0 4px;
+  background: var(--parchment);
+  color: var(--ink);
+}
+.chip.mine {
+  border-color: var(--brass);
+}
+/* Whoever has played steps back, so that the eye finds who hasn't. */
+.chip.played-already > :not(em, q, .coin) {
+  opacity: 0.6;
+}
 .chip em.mate {
   background: var(--parrot);
 }
@@ -1259,6 +1284,26 @@ h3 {
 .tiles .chip .coin {
   place-self: end center;
   margin: 0 27px 0 0;
+}
+/* Eight across. */
+.full .chip .portrait {
+  width: 32px;
+}
+.full.full.tiles .chip .chip-facts b {
+  top: 17px;
+  right: calc(50% - 21px);
+  min-width: 18px;
+  height: 18px;
+  font-size: 12px;
+}
+.full .chip .coin {
+  min-width: 19px;
+  height: 19px;
+  margin-right: 23px;
+  font-size: 12px;
+}
+.full .chip-name {
+  font-size: 11.5px;
 }
 /* What someone bid is always a gold coin: on the reveal, on their picture, on my own line. */
 .coin {
@@ -1436,6 +1481,28 @@ h3 {
   border: 1.6px dashed rgb(244 230 195 / 32%);
   border-radius: 7px;
 }
+/* Here comes the next card. */
+.now .slot {
+  border: 2.6px solid var(--brass);
+  background: rgb(224 178 82 / 16%);
+}
+/* Only its opacity changes, so that a waiting phone has nothing to redraw. */
+.now .slot::after {
+  position: absolute;
+  inset: -2px;
+  border-radius: 8px;
+  box-shadow: 0 0 14px 4px rgb(224 178 82 / 65%);
+  content: '';
+  animation: due 0.8s ease-in-out infinite alternate;
+}
+.now .label {
+  color: var(--brass);
+}
+@keyframes due {
+  from {
+    opacity: 0;
+  }
+}
 .trick .label {
   /* Above the gold ring of the winning card. */
   position: relative;
@@ -1568,6 +1635,16 @@ h3 {
 .strip-me .needs {
   font-weight: 700;
 }
+.strip-me .queue {
+  color: var(--parchment);
+}
+@media (width < 390px) {
+  .strip-me:not(.says) {
+    gap: 11px;
+    padding: 0 4px;
+    font-size: 14px;
+  }
+}
 .strip-me.on .made {
   color: #14502f;
 }
@@ -1604,6 +1681,49 @@ h3 {
   z-index: 10;
   margin-bottom: 3px;
 }
+/* A banner sails across the whole screen. Taps go straight through it. */
+.your-turn {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  display: grid;
+  align-items: center;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 60px 16px rgb(224 178 82 / 85%);
+  animation: your-turn 1.5s var(--after, 0s) ease-out;
+}
+.your-turn p {
+  padding: 8px 0 12px;
+  border-block: 4px solid var(--ink);
+  background: linear-gradient(90deg, #c98f2d, #f6d98a 30% 70%, #c98f2d);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 55%);
+  color: var(--ink);
+  font: 400 min(19cqw, 22cqh, 84px) / 1 var(--title);
+  text-align: center;
+  rotate: -4deg;
+  scale: 1.1 1;
+  animation: sail 1.5s var(--after, 0s) cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+@keyframes your-turn {
+  12%,
+  78% {
+    opacity: 1;
+  }
+}
+@keyframes sail {
+  0% {
+    transform: translateX(-110%);
+  }
+  26%,
+  74% {
+    transform: none;
+  }
+  100% {
+    transform: translateX(110%);
+  }
+}
 .hand.active::before {
   position: absolute;
   inset: 3px 2px -1px;
@@ -1611,8 +1731,8 @@ h3 {
   border-radius: 12px;
   background: rgb(224 178 82 / 24%);
   box-shadow:
-    0 0 14px 3px rgb(224 178 82 / 75%),
-    inset 0 0 14px 2px rgb(224 178 82 / 45%);
+    0 0 20px 6px rgb(224 178 82 / 95%),
+    inset 0 0 20px 4px rgb(224 178 82 / 70%);
   content: '';
   animation: glow 1.5s ease-in-out infinite alternate;
 }
@@ -1636,6 +1756,9 @@ h3 {
 }
 .hand-card.dim .card-face {
   filter: brightness(0.56) saturate(0.6);
+}
+.hand.locked .hand-card {
+  cursor: default;
 }
 .hand-card.lifted {
   z-index: 5;
@@ -1848,7 +1971,7 @@ h3 {
 }
 .cheer .doubloon {
   grid-area: 1 / 1;
-  margin-bottom: 40vh;
+  margin-bottom: 40cqh;
   animation-duration: 1.9s;
 }
 .round-card table {
@@ -2314,7 +2437,7 @@ h3 {
 @keyframes deal {
   from {
     opacity: 0;
-    transform: translateY(-46vh) rotate(-14deg) scale(0.7);
+    transform: translateY(-46cqh) rotate(-14deg) scale(0.7);
   }
 }
 @keyframes sway {
@@ -2338,10 +2461,8 @@ h3 {
   }
 }
 @keyframes glow {
-  to {
-    box-shadow:
-      0 0 20px 7px rgb(224 178 82 / 95%),
-      inset 0 0 20px 4px rgb(224 178 82 / 70%);
+  from {
+    opacity: 0.55;
   }
 }
 @keyframes win {
@@ -2530,10 +2651,10 @@ h3 {
 }
 @keyframes flutter {
   from {
-    transform: translateY(-8vh) rotate(0);
+    transform: translateY(-8cqh) rotate(0);
   }
   to {
-    transform: translateY(108vh) rotate(900deg);
+    transform: translateY(108cqh) rotate(900deg);
   }
 }
 
@@ -2560,7 +2681,7 @@ h3 {
   display: flex;
   gap: 0.22em;
   color: var(--brass);
-  font: 400 min(25vw, 38vh, 150px) / 1 var(--title);
+  font: 400 min(25cqw, 38cqh, 150px) / 1 var(--title);
   text-shadow:
     0 4px 0 var(--ink),
     0 0 34px rgb(224 178 82 / 55%);
@@ -2684,7 +2805,15 @@ h3 {
   min-height: 48px;
   padding: 4px 8px;
 }
-.begin .button:not(:disabled) {
+.begin .button {
+  position: relative;
+}
+.begin .button:not(:disabled)::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 11px;
+  box-shadow: 0 0 24px 8px rgb(224 178 82 / 85%);
+  content: '';
   animation: beckon 1.1s 0.4s ease-in-out infinite alternate;
 }
 @media (orientation: landscape) {
@@ -2773,8 +2902,8 @@ h3 {
   animation: flash 0.9s 0.15s;
 }
 .lord-figure {
-  width: min(66vw, 50vh, 380px);
-  margin-bottom: 17vh;
+  width: min(66cqw, 50cqh, 380px);
+  margin-bottom: 17cqh;
   filter: drop-shadow(0 0 26px rgb(255 214 120 / 75%));
   animation: arrive 1.15s 0.2s ease-out backwards;
 }
@@ -2788,7 +2917,7 @@ h3 {
   align-self: end;
   display: grid;
   justify-items: center;
-  margin-bottom: 12vh;
+  margin-bottom: 12cqh;
   animation: slam 0.55s 1.3s ease-out backwards;
 }
 .lord-show small {
@@ -2796,7 +2925,7 @@ h3 {
 }
 .lord-show strong {
   color: var(--brass);
-  font: 400 min(14.5vw, 19vh, 84px) / 1 var(--title);
+  font: 400 min(14.5cqw, 19cqh, 84px) / 1 var(--title);
   text-shadow:
     0 3px 0 var(--ink),
     0 0 24px rgb(224 178 82 / 70%);
@@ -2820,7 +2949,7 @@ h3 {
     left: calc(21% - 110vmax);
   }
   .lord-figure {
-    width: min(32vw, 74vh);
+    width: min(32cqw, 74cqh);
     margin: 0;
   }
   .lord-show p {
@@ -2829,7 +2958,7 @@ h3 {
     margin: 0;
   }
   .lord-show strong {
-    font-size: min(9vw, 19vh);
+    font-size: min(9cqw, 19cqh);
   }
 }
 
@@ -2855,6 +2984,8 @@ h3 {
   z-index: 5;
   overflow: visible;
   opacity: 0;
+  /* Once it is over, nothing in it is drawn any more. */
+  visibility: hidden;
   pointer-events: none;
   animation: antic 1.65s 0.3s;
 }
@@ -2865,6 +2996,7 @@ h3 {
 @keyframes antic {
   10%,
   88% {
+    visibility: visible;
     opacity: 1;
   }
 }
@@ -3154,11 +3286,8 @@ h3 {
   }
 }
 @keyframes beckon {
-  to {
-    box-shadow:
-      inset 0 2px 0 rgb(255 255 255 / 60%),
-      0 4px 0 var(--ink),
-      0 0 24px 8px rgb(224 178 82 / 85%);
+  from {
+    opacity: 0;
   }
 }
 
@@ -3175,7 +3304,7 @@ h3 {
   width: 9px;
   height: 14px;
   border-radius: 2px;
-  transform: translateY(-8vh);
+  transform: translateY(-8cqh);
   animation: flutter linear backwards;
 }
 

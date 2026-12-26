@@ -266,9 +266,13 @@ export function Podium({
         <div className="podium-actions">
           <Button onClick={onSheet}>All 10 rounds</Button>
           <Button onClick={onHome}>Home</Button>
-          <Button kind="main" onClick={onAgain}>
-            Play again
-          </Button>
+          {room.host === room.me ? (
+            <Button kind="main" onClick={onAgain}>
+              Play again
+            </Button>
+          ) : (
+            <p className="hint">{room.seats[room.host]?.name} can start another game.</p>
+          )}
         </div>
       </section>
     </main>

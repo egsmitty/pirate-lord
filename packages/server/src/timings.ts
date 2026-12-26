@@ -24,7 +24,5 @@ export const TIMINGS = {
   nextRound: 30_000,
   /** Away this long, a seat may be handed to a First Mate. */
   handOver: 60_000,
-  /** A phone that blinks off for less than this keeps the host's hat. */
-  hostGrace: 10_000,
 };
 export type Timings = Record<keyof typeof TIMINGS, number>;

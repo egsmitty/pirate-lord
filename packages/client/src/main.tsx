@@ -1,10 +1,11 @@
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
-import { refuseZoom, watchInstall } from './app/device';
+import { fitScreen, refuseZoom, watchInstall } from './app/device';
 import './theme.css';
 import './app.css';
 
 const root = createRoot(document.getElementById('root')!);
+fitScreen();
 refuseZoom();
 watchInstall();
 

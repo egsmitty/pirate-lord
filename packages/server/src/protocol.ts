@@ -5,7 +5,7 @@ import type { CharacterId, Level } from '@pirate/bots/characters';
  * What the phones and the server say to each other, as JSON over one WebSocket.
  * Raise PROTOCOL when a message changes shape: older pages then reload themselves.
  */
-export const PROTOCOL = 6;
+export const PROTOCOL = 7;
 
 /** How long the Pirate Lord's entrance lasts on the phones, in milliseconds. Bots wait for it too. */
 export const SHOW = { lord: 4200 } as const;

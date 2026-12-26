@@ -20,7 +20,6 @@ const FAST = {
   sweep: 1,
   nextRound: 400,
   handOver: 150,
-  hostGrace: 80,
 };
 
 /** Everything goes in here, and is removed after each test. */
@@ -235,7 +234,8 @@ describe('playing', () => {
     const board = await phones[0]!.ask('leaderboard', { humansOnly: false });
     expect(board.rows.map((row) => row.games)).toEqual([1, 1, 1]);
     expect((await phones[0]!.ask('leaderboard', { humansOnly: true })).rows).toEqual([]);
-    await phones[1]!.ask('playAgain', {});
+    await expect(phones[1]!.ask('playAgain', {})).rejects.toMatchObject({ code: 'notAllowed' });
+    await phones[0]!.ask('playAgain', {});
     await phones[2]!.until((room) => room?.view === null);
     expect(phones[2]!.room!.seats).toHaveLength(5);
   }, 60_000);
@@ -421,22 +421,38 @@ describe('phones that come and go', () => {
     expect(back.room!.seats[1]).toMatchObject({ standIn: false, present: true });
   });
 
-  it('when the host leaves, the next person here becomes host', async () => {
-    const [ana, ben, cleo] = await table(3);
-    await ana!.ask('leaveRoom', {});
-    await ben!.until((room) => room?.host === 1);
-    ben!.drop();
-    await cleo!.until((room) => room?.host === 2);
+  it('whoever made the table stays host, however long they are away', async () => {
+    const [ana, ben] = await table(2);
+    ana!.drop();
+    await ben!.until((room) => room?.seats[0]?.canHandOver === true);
+    expect(ben!.room!.host).toBe(0);
+    await expect(ben!.ask('setSpeed', { speed: 'quick' })).rejects.toMatchObject({
+      code: 'notAllowed',
+    });
+    await expect(ben!.ask('endGame', {})).rejects.toMatchObject({ code: 'notAllowed' });
+    // But the table is not stuck: anyone may let a First Mate play for the missing host.
+    await ben!.ask('handOver', { seat: 0 });
+    await ben!.until((room) => {
+      const host = room?.seats[0];
+      return host?.kind === 'person' && host.standIn;
+    });
+    expect(ben!.room!.host).toBe(0);
   });
 
-  it('a host who blinks off for a moment stays host', async () => {
-    const [ana, ben] = await table(2);
-    const { code } = ana!.room!;
-    ana!.drop();
-    const back = await Phone.open(server.port, ana!.token);
-    await back.ask('joinRoom', { code });
-    await new Promise((resolve) => setTimeout(resolve, 2 * FAST.hostGrace));
-    expect(ben!.room!.host).toBe(0);
+  it('nobody else can start while the host is off sharing the link', async () => {
+    const ana = await Phone.join(server.port, 'Ana');
+    await ana.ask('createRoom', { vsBots: false });
+    const { code } = ana.room!;
+    const ben = await Phone.join(server.port, 'Ben');
+    await ben.ask('joinRoom', { code });
+    await ana.ask('presence', { here: false });
+    await new Promise((resolve) => setTimeout(resolve, 3 * FAST.handOver));
+    expect(ben.room!.host).toBe(0);
+    await expect(ben.ask('start', {})).rejects.toMatchObject({ code: 'notAllowed' });
+    // Giving up the seat in the lobby is another matter.
+    await ana.ask('leaveRoom', {});
+    await ben.until((room) => room?.host === 0 && room.seats.length === 1);
+    expect(ben.room!.seats[0]!.name).toBe('Ben');
   });
 
   it('with nobody there, nothing advances', async () => {
